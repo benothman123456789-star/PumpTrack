@@ -123,6 +123,40 @@ label.field > * { color: var(--chalk); }
 .pic { width: 48px; height: 48px; border-radius: 10px; background: var(--raised); display: grid; place-items: center; flex: none; overflow: hidden; }
 .pic svg { width: 38px; height: 38px; }
 .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* Exercise drawings: --w is the line weight, --pb hides what is behind a body or machine part */
+.pic, .anim { --pb: var(--raised); }
+dialog .pic, dialog .anim { --pb: var(--press); }
+.pic .art { width: 100%; height: 100%; }
+.pic.list { width: 64px; height: 64px; }
+.art path { fill: currentColor; stroke: currentColor; stroke-width: var(--add); stroke-linejoin: round; stroke-linecap: round; }
+.art .b { fill: var(--pb); stroke-width: calc(var(--w) * 2); paint-order: stroke; }
+.art .l { fill: none; stroke-width: var(--w); }
+.pic .art { --w: 7; --add: 2.5; }
+.anim { --w: 3.4; --add: .6; position: relative; background: var(--raised); border-radius: 14px; aspect-ratio: 1; max-height: 46vh; width: 100%; overflow: hidden; }
+dialog .anim { background: var(--press); }
+.anim .art { position: absolute; inset: 4%; width: 92%; height: 92%; opacity: 0; }
+.anim .art:first-child { opacity: 1; }
+.anim.play .art { animation: f1 2.6s step-end infinite; }
+.anim.play .art:nth-child(2) { animation-name: f2; }
+.anim.play .art:nth-child(3) { animation-name: f3; }
+@keyframes f1 { 0% { opacity: 1; } 30% { opacity: 0; } 100% { opacity: 0; } }
+@keyframes f2 { 0% { opacity: 0; } 30% { opacity: 1; } 42% { opacity: 0; } 88% { opacity: 1; } 100% { opacity: 1; } }
+@keyframes f3 { 0% { opacity: 0; } 42% { opacity: 1; } 88% { opacity: 0; } 100% { opacity: 0; } }
+.anim button { position: absolute; right: 6px; bottom: 6px; color: var(--dust); padding: 0 12px; font-size: 14px; }
+.long > li { content-visibility: auto; contain-intrinsic-size: auto 81px; }
+.long .item { min-height: 80px; }
+.sub { font: 700 19px var(--display); margin: 22px 0 2px; }
+.facts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 16px; }
+.facts b { display: block; font: 700 25px/1.2 var(--display); }
+.facts span { color: var(--dust); font-size: 14px; }
+.strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin-bottom: 12px; }
+.strip .cell { min-height: 0; }
+.strip .wd { color: var(--dust); font-size: 13px; }
+.bars { display: grid; grid-template-columns: max-content 1fr; gap: 9px 12px; align-items: center; margin-top: 14px; }
+.bars span { font-size: 15px; }
+.bars div { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; font-size: 15px; }
+.bars i { display: block; height: 16px; border-radius: 0 4px 4px 0; background: var(--data); }
+.credit a { color: var(--chalk); }
 .pic.big { width: 108px; height: 108px; border-radius: 16px; }
 .pic.big svg { width: 84px; height: 84px; }
 .gi { fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -201,7 +235,7 @@ dialog .pickfoot { position: sticky; bottom: calc(-1 * var(--bottom) - 18px); ba
 @keyframes rise { from { transform: translateY(40px); opacity: 0; } }
 #toast { position: fixed; left: 16px; right: 16px; bottom: calc(var(--bottom) + var(--tabs) + 14px); max-width: 420px; margin: 0 auto; background: var(--chalk); color: var(--ink); padding: 13px 16px; border-radius: 10px; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity .15s; z-index: 9; }
 #toast.on { opacity: 1; }
-@media (prefers-reduced-motion: reduce) { *, ::backdrop { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .anim button { display: none; } *, ::backdrop { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
@@ -264,7 +298,7 @@ function records(ses, entry) {
   let reps = Math.max(0, ...past.filter(s => !s.kg).map(s => s.reps));
   const out = new Set();
   entry.sets.forEach((s, i) => {
-    if (!s.done || !s.reps) return;
+    if (!s.done || !s.reps || modeOf(entry.exerciseId) === 'cardio') return;
     if (s.kg > 0) {
       const v = e1rm(s.kg, s.reps);
       if (weight && v > weight + 1e-6) { out.add(i); weight = v; }
@@ -298,7 +332,28 @@ function weekly(from) {
   return [...weeks.values()];
 }
 
-/* ---------- Icons (original drawings, 48 x 48) ---------- */
+/* Finished sets per muscle group from a date on, counted by the main muscle. */
+function muscleSets(from) {
+  const n = new Map();
+  for (const s of finished()) if (s.date >= from) for (const e of s.entries) {
+    const g = exercise(e.exerciseId)?.muscle || 'Other';
+    n.set(g, (n.get(g) || 0) + doneSets(e).length);
+  }
+  return n;
+}
+/* Latest personal records, newest first, one per exercise. */
+function recentRecords(max) {
+  const out = [], seen = new Set();
+  for (const s of finished().reverse().slice(0, 12)) for (const e of s.entries) {
+    const best = [...records(s, e)].at(-1);
+    if (best === undefined || seen.has(e.exerciseId)) continue;
+    seen.add(e.exerciseId); out.push({ id: e.exerciseId, set: e.sets[best], date: s.date });
+    if (out.length === max) return out;
+  }
+  return out;
+}
+
+/* ---------- Icons for your own exercises (original drawings, 48 x 48) ---------- */
 const head = (x, y) => `<circle class="s" cx="${x}" cy="${y}" r="4"/>`;
 const frame = d => `<path class="f" d="${d}"/>`;
 const body = d => `<path d="${d}"/>`;
@@ -329,7 +384,9 @@ const ICONS = {
   'plate': ['Weight plate', '<circle cx="24" cy="24" r="19"/><circle class="f" cx="24" cy="24" r="11"/><circle class="s" cx="24" cy="24" r="4"/>'],
 };
 const gymIcon = key => `<svg class="gi" viewBox="0 0 48 48" aria-hidden="true">${(ICONS[key] || ICONS.plate)[1]}</svg>`;
-const exPic = (ex, cls = '') => `<span class="pic ${cls}">${ex && ex.photo ? `<img src="${esc(ex.photo)}" alt="">` : gymIcon(ex ? ex.icon : 'plate')}</span>`;
+/* Drawings are filled in by hydrate() once they are loaded and close to the screen. */
+const exPic = (ex, cls = '') => ex && !ex.photo && ex.pic ? `<span class="pic ${cls}" data-pic="${esc(ex.pic)}"></span>`
+  : `<span class="pic ${cls}">${ex && ex.photo ? `<img src="${esc(ex.photo)}" alt="">` : gymIcon(ex ? ex.icon : 'plate')}</span>`;
 
 const UI = {
   train: 'M7 12h10M4 9v6M7 7v10M17 7v10M20 9v6', calendar: 'M4 6h16v14H4zM4 11h16M8 3v5M16 3v5',
@@ -337,7 +394,7 @@ const UI = {
   profile: 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4.500 3.500-7 8-7s8 2.500 8 7',
   plus: 'M12 5v14M5 12h14', check: 'M5 12.500l5 5L19.500 7', close: 'M6 6l12 12M18 6L6 18', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7',
   up: 'M12 19V5M6 11l6-6 6 6', down: 'M12 5v14M6 13l6 6 6-6', note: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3',
-  medal: 'M8 3l4 6 4-6M12 21a6 6 0 1 0 0-12 6 6 0 0 0 0 12z',
+  pause: 'M9 6v12M15 6v12', play: 'M8 5l11 7-11 7z', medal: 'M8 3l4 6 4-6M12 21a6 6 0 1 0 0-12 6 6 0 0 0 0 12z',
 };
 const ui = (k, size = 22) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${UI[k]}"/></svg>`;
 
@@ -345,16 +402,462 @@ const ui = (k, size = 22) => `<svg width="${size}" height="${size}" viewBox="0 0
 const COLOURS = { red: '#ee5e50', blue: '#4b9cf2', yellow: '#edbf33', green: '#3fb574', white: '#dcdad2', orange: '#f08a3c', purple: '#ab82ea' };
 const colour = k => COLOURS[k] || COLOURS.white;
 const plate = k => `<span class="plate" style="--c:${colour(k)}"></span>`;
-const MUSCLES = ['Chest', 'Back', 'Shoulders', 'Biceps', 'Triceps', 'Quads', 'Hamstrings', 'Glutes', 'Calves', 'Core', 'Full body', 'Other'];
-const STARTER = [
-  ['Chest press', 'Chest', 'chest-press'], ['Bench press', 'Chest', 'bench-press'], ['Pec deck', 'Chest', 'pec-deck'], ['Cable crossover', 'Chest', 'cable'],
-  ['Lat pulldown', 'Back', 'lat-pulldown'], ['Seated row', 'Back', 'row'], ['Pull-up', 'Back', 'pull-up'], ['Deadlift', 'Back', 'deadlift'],
-  ['Shoulder press', 'Shoulders', 'shoulder-press'], ['Lateral raise', 'Shoulders', 'dumbbell'],
-  ['EZ bar curl', 'Biceps', 'ez-bar'], ['Dumbbell curl', 'Biceps', 'dumbbell'], ['Triceps pushdown', 'Triceps', 'cable'], ['Dip', 'Triceps', 'dip'],
-  ['Barbell squat', 'Quads', 'squat'], ['Smith machine squat', 'Quads', 'smith'], ['Leg press', 'Quads', 'leg-press'], ['Leg extension', 'Quads', 'leg-extension'],
-  ['Leg curl', 'Hamstrings', 'leg-curl'], ['Hip thrust', 'Glutes', 'hip-thrust'], ['Calf raise', 'Calves', 'calf-raise'],
-  ['Crunch', 'Core', 'crunch'], ['Kettlebell swing', 'Full body', 'kettlebell'], ['Push-up', 'Chest', 'push-up'],
-];
+const MUSCLES = ['Chest', 'Back', 'Shoulders', 'Biceps', 'Triceps', 'Forearms', 'Quads', 'Hamstrings', 'Glutes', 'Adductors', 'Calves', 'Core', 'Neck', 'Full body', 'Cardio', 'Stretching', 'Other'];
+const EQUIPMENT = ['Machine', 'Smith machine', 'Cable', 'Barbell', 'Dumbbell', 'Kettlebell', 'Bodyweight', 'Band', 'Cardio', 'Other'];
+/* How sets are logged. `reps` holds the reps, the seconds or the minutes. */
+const MODES = { reps: 'Weight and reps', time: 'Time', cardio: 'Distance and time' };
+const modeOf = id => exercise(id)?.mode || 'reps';
+const count = (mode, v) => mode === 'time' ? `${v} s` : mode === 'cardio' ? `${v} min` : plural(v, 'rep');
+
+/* Built-in exercises: picture | name | group | main muscle | other muscles | equipment | logged as */
+const CATALOGUE = `
+ab-wheel|Ab Wheel Rollout|Core|Core|Shoulders|Bodyweight|reps
+active-hang|Active Hang|Back|Lats|Upper Back,Forearms,Core|Bodyweight|time
+archer-push-up|Archer Push-up|Chest|Chest|Triceps,Shoulders,Core|Bodyweight|reps
+arm-circles|Arm Circles|Stretching|Shoulders|Chest,Upper Back,Mobility|Bodyweight|time
+arnold-press|Arnold Press|Shoulders|Shoulders|Triceps|Dumbbell|reps
+assault-bike|Assault Bike|Cardio|Legs|Cardio,Shoulders|Cardio|cardio
+assisted-chin-up|Assisted Chin-up|Biceps|Biceps|Lats|Machine|reps
+assisted-dip|Assisted Dip|Triceps|Triceps|Chest|Machine|reps
+assisted-pistol-squat|Assisted Pistol Squat|Quads|Quads|Glutes,Hamstrings,Core|Bodyweight|reps
+assisted-pull-up|Assisted Pull-up|Back|Lats|Biceps|Machine|reps
+back-extension|Back Extension|Back|Lower Back|Glutes,Hamstrings|Bodyweight|reps
+band-pull-apart|Band Pull-Apart|Back|Upper Back|Rear Delts,Shoulders|Band|reps
+banded-clamshell|Banded Clamshell|Glutes|Glutes|Core|Band|reps
+banded-dead-bug|Banded Dead Bug|Core|Core|Glutes,Shoulders|Band|reps
+banded-donkey-kick|Banded Donkey Kick|Glutes|Glutes|Hamstrings,Core|Band|reps
+banded-face-pull|Banded Face Pull|Back|Upper Back|Rear Delts,Shoulders|Band|reps
+banded-fire-hydrant|Banded Fire Hydrant|Glutes|Glutes|Core|Band|reps
+banded-frog-pump|Banded Frog Pump|Glutes|Glutes|Hamstrings|Band|reps
+banded-glute-bridge|Banded Glute Bridge|Glutes|Glutes|Hamstrings,Core|Band|reps
+banded-hip-thrust|Banded Hip Thrust|Glutes|Glutes|Hamstrings,Core|Band|reps
+banded-kickback|Banded Kickback|Glutes|Glutes|Hamstrings,Core|Band|reps
+banded-lat-pulldown|Banded Lat Pulldown|Back|Lats|Biceps,Core|Band|reps
+banded-lateral-walk|Banded Lateral Walk|Glutes|Glutes|Quads,Core|Band|reps
+banded-monster-walk|Banded Monster Walk|Glutes|Glutes|Quads,Hamstrings,Core|Band|reps
+banded-pallof-press|Banded Pallof Press|Core|Core|Glutes,Shoulders|Band|reps
+banded-row|Banded Row|Back|Back|Biceps,Upper Back|Band|reps
+banded-seated-hip-abduction|Banded Seated Hip Abduction|Glutes|Glutes|Core|Band|reps
+banded-squat|Banded Squat|Quads|Quads|Glutes,Hamstrings,Core|Band|reps
+banded-standing-hip-abduction|Banded Standing Hip Abduction|Glutes|Glutes|Core|Band|reps
+banded-woodchop|Banded Woodchop|Core|Core|Shoulders,Glutes|Band|reps
+barbell-behind-the-neck-press|Barbell Behind-the-Neck Press|Shoulders|Shoulders|Triceps|Barbell|reps
+bench-press|Barbell Bench Press|Chest|Chest|Triceps,Shoulders|Barbell|reps
+barbell-box-squat|Barbell Box Squat|Quads|Quads|Glutes,Hamstrings|Barbell|reps
+barbell-curl|Barbell Curl|Biceps|Biceps|Forearms|Barbell|reps
+barbell-floor-press|Barbell Floor Press|Chest|Chest|Triceps|Barbell|reps
+barbell-front-raise|Barbell Front Raise|Shoulders|Shoulders|Chest|Barbell|reps
+barbell-glute-bridge|Barbell Glute Bridge|Glutes|Glutes|Hamstrings,Core|Barbell|reps
+barbell-hack-squat|Barbell Hack Squat|Quads|Quads|Glutes|Barbell|reps
+hip-thrust|Barbell Hip Thrust|Glutes|Glutes|Hamstrings|Barbell|reps
+barbell-overhead-triceps-extension|Barbell Overhead Triceps Extension|Triceps|Triceps||Barbell|reps
+barbell-prone-incline-curl|Barbell Prone Incline Curl|Biceps|Biceps||Barbell|reps
+barbell-row|Barbell Row|Back|Back|Biceps,Rear Delts|Barbell|reps
+shrug|Barbell Shrug|Back|Upper Back|Forearms|Barbell|reps
+squat|Barbell Squat|Quads|Quads|Glutes,Core|Barbell|reps
+barbell-thruster|Barbell Thruster|Quads|Quads|Shoulders,Triceps|Barbell|reps
+battle-ropes|Battle Ropes|Cardio|Shoulders|Core,Cardio|Cardio|time
+bayesian-cable-curl|Bayesian Cable Curl|Biceps|Biceps||Cable|reps
+bear-crawl|Bear Crawl|Core|Core|Shoulders,Quads,Cardio|Bodyweight|time
+bear-plank|Bear Plank|Core|Core|Quads,Shoulders|Bodyweight|time
+belt-squat|Belt Squat|Quads|Quads|Glutes|Machine|reps
+bench-dip|Bench Dip|Triceps|Triceps|Chest,Shoulders|Bodyweight|reps
+bent-over-rear-delt-raise|Bent-Over Rear Delt Raise|Shoulders|Rear Delts|Upper Back|Dumbbell|reps
+bicycle-crunch|Bicycle Crunch|Core|Core|Legs|Bodyweight|reps
+bird-dog|Bird Dog|Core|Core|Glutes,Shoulders|Bodyweight|reps
+bodyweight-squat|Bodyweight Squat|Quads|Quads|Glutes,Hamstrings,Core|Bodyweight|reps
+bulgarian-split-squat|Bulgarian Split Squat|Quads|Quads|Glutes,Core|Dumbbell|reps
+burpee|Burpee|Quads|Legs|Chest,Shoulders,Core,Cardio|Bodyweight|reps
+butterfly-stretch|Butterfly Stretch|Stretching|Hips|Groin,Mobility|Bodyweight|time
+cable-crunch|Cable Crunch|Core|Core||Cable|reps
+cable-curl|Cable Curl|Biceps|Biceps|Forearms|Cable|reps
+cable-deadlift|Cable Deadlift|Back|Posterior Chain|Glutes,Hamstrings|Cable|reps
+cable-external-rotation|Cable External Rotation|Shoulders|Shoulders||Cable|reps
+cable-fly|Cable Fly|Chest|Chest|Shoulders|Cable|reps
+cable-front-raise|Cable Front Raise|Shoulders|Shoulders|Chest|Cable|reps
+cable-high-curl|Cable High Curl|Biceps|Biceps||Cable|reps
+cable-high-row|Cable High Row|Back|Lats|Back,Biceps|Cable|reps
+cable-internal-rotation|Cable Internal Rotation|Shoulders|Shoulders|Chest|Cable|reps
+cable-kickback|Cable Kickback|Glutes|Glutes|Hamstrings|Cable|reps
+cable-lateral-raise|Cable Lateral Raise|Shoulders|Shoulders|Upper Back|Cable|reps
+cable-lying-curl|Cable Lying Curl|Biceps|Biceps||Cable|reps
+cable-lying-pullover|Cable Lying Pullover|Back|Lats|Chest,Triceps|Cable|reps
+cable-lying-triceps-extension|Cable Lying Triceps Extension|Triceps|Triceps||Cable|reps
+cable-pallof-hold|Cable Pallof Hold|Core|Core|Glutes,Shoulders|Cable|time
+cable-preacher-curl|Cable Preacher Curl|Biceps|Biceps|Forearms|Cable|reps
+cable-pull-through|Cable Pull-Through|Glutes|Glutes|Hamstrings,Lower Back|Cable|reps
+cable-rear-delt-fly|Cable Rear Delt Fly|Shoulders|Rear Delts|Upper Back|Cable|reps
+cable-seated-crunch|Cable Seated Crunch|Core|Core||Cable|reps
+cable-shoulder-press|Cable Shoulder Press|Shoulders|Shoulders|Triceps|Cable|reps
+cable-shrug|Cable Shrug|Back|Upper Back|Forearms|Cable|reps
+cable-side-bend|Cable Side Bend|Core|Core||Cable|reps
+cable-standing-chest-press|Cable Standing Chest Press|Chest|Chest|Triceps,Shoulders|Cable|reps
+cable-standing-hip-abduction|Cable Standing Hip Abduction|Glutes|Glutes|Core|Cable|reps
+cable-standing-hip-adduction|Cable Standing Hip Adduction|Adductors|Adductors|Core,Glutes|Cable|reps
+cable-standing-leg-curl|Cable Standing Leg Curl|Hamstrings|Hamstrings||Cable|reps
+cable-standing-row|Cable Standing Row|Back|Back|Lats,Biceps|Cable|reps
+cable-triceps-kickback|Cable Triceps Kickback|Triceps|Triceps||Cable|reps
+cable-upright-row|Cable Upright Row|Shoulders|Shoulders|Upper Back|Cable|reps
+cable-woodchop|Cable Woodchop|Core|Core|Shoulders|Cable|reps
+calf-raise|Calf Raise|Calves|Calves||Bodyweight|reps
+captains-chair-knee-raise|Captain's Chair Knee Raise|Core|Core|Shoulders|Machine|reps
+cat-cow-stretch|Cat-Cow Stretch|Stretching|Mobility|Back,Core|Bodyweight|time
+chair-dip|Chair Dip|Triceps|Triceps|Chest,Shoulders|Bodyweight|reps
+chest-dip|Chest Dip|Chest|Chest|Triceps,Shoulders|Bodyweight|reps
+chest-supported-row|Chest Supported Row|Back|Back|Biceps,Rear Delts|Machine|reps
+childs-pose|Child's Pose|Stretching|Back|Shoulders,Hips,Mobility|Bodyweight|time
+chin-up|Chin-up|Biceps|Biceps|Lats|Bodyweight|reps
+clamshell|Clamshell|Glutes|Glutes|Core|Bodyweight|reps
+clean-and-jerk|Clean and Jerk|Full body|Posterior Chain|Shoulders,Quads|Barbell|reps
+close-grip-bench-press|Close-Grip Bench Press|Triceps|Triceps|Chest,Shoulders|Barbell|reps
+close-grip-lat-pulldown|Close-Grip Lat Pulldown|Back|Lats|Biceps|Cable|reps
+commando-pull-up|Commando Pull-up|Back|Lats|Biceps,Upper Back,Core|Bodyweight|reps
+concentration-curl|Concentration Curl|Biceps|Biceps|Forearms|Dumbbell|reps
+copenhagen-plank|Copenhagen Plank|Core|Core|Quads,Glutes|Bodyweight|time
+cossack-squat|Cossack Squat|Quads|Quads|Glutes,Hamstrings,Core|Bodyweight|reps
+crab-walk|Crab Walk|Triceps|Triceps|Glutes,Core,Shoulders|Bodyweight|time
+cross-body-shoulder-stretch|Cross-Body Shoulder Stretch|Stretching|Shoulders|Upper Back,Mobility|Bodyweight|time
+crunch|Crunch|Core|Core||Bodyweight|reps
+curtsy-lunge|Curtsy Lunge|Glutes|Glutes|Quads,Hamstrings,Core|Bodyweight|reps
+cycling|Cycling|Cardio|Legs|Cardio|Cardio|cardio
+dead-bug|Dead Bug|Core|Core|Legs|Bodyweight|reps
+dead-hang|Dead Hang|Forearms|Forearms|Lats,Shoulders,Core|Bodyweight|time
+deadlift|Deadlift|Back|Posterior Chain|Back,Grip|Barbell|reps
+decline-bench-press|Decline Bench Press|Chest|Chest|Triceps,Shoulders|Barbell|reps
+decline-dumbbell-press|Decline Dumbbell Press|Chest|Chest|Triceps,Shoulders|Dumbbell|reps
+decline-push-up|Decline Push-up|Chest|Chest|Shoulders,Triceps,Core|Bodyweight|reps
+decline-sit-up|Decline Sit-Up|Core|Core|Quads|Bodyweight|reps
+deficit-reverse-lunge|Deficit Reverse Lunge|Glutes|Glutes|Quads,Hamstrings,Core|Dumbbell|reps
+diamond-push-up|Diamond Push-up|Triceps|Triceps|Chest,Shoulders,Core|Bodyweight|reps
+dip|Dip|Triceps|Triceps|Chest,Shoulders|Bodyweight|reps
+donkey-calf-raise|Donkey Calf Raise|Calves|Calves||Machine|reps
+donkey-kick|Donkey Kick|Glutes|Glutes|Hamstrings,Core|Bodyweight|reps
+doorway-chest-stretch|Doorway Chest Stretch|Stretching|Chest|Shoulders,Mobility|Bodyweight|time
+doorway-row|Doorway Row|Back|Back|Biceps,Upper Back,Core|Bodyweight|reps
+drag-curl|Drag Curl|Biceps|Biceps|Forearms|Barbell|reps
+dragon-flag|Dragon Flag|Core|Core|Lats,Quads|Bodyweight|reps
+dumbbell-bench-press|Dumbbell Bench Press|Chest|Chest|Triceps,Shoulders|Dumbbell|reps
+dumbbell-bent-over-row|Dumbbell Bent Over Row|Back|Back|Biceps,Rear Delts|Dumbbell|reps
+bicep-curl|Dumbbell Bicep Curl|Biceps|Biceps|Forearms|Dumbbell|reps
+dumbbell-curtsy-lunge|Dumbbell Curtsy Lunge|Glutes|Glutes|Quads,Hamstrings,Core|Dumbbell|reps
+dumbbell-decline-fly|Dumbbell Decline Fly|Chest|Chest||Dumbbell|reps
+dumbbell-floor-press|Dumbbell Floor Press|Chest|Chest|Triceps|Dumbbell|reps
+dumbbell-fly|Dumbbell Fly|Chest|Chest|Shoulders|Dumbbell|reps
+dumbbell-glute-bridge|Dumbbell Glute Bridge|Glutes|Glutes|Hamstrings,Core|Dumbbell|reps
+dumbbell-hip-thrust|Dumbbell Hip Thrust|Glutes|Glutes|Hamstrings|Dumbbell|reps
+dumbbell-incline-fly|Dumbbell Incline Fly|Chest|Chest|Shoulders|Dumbbell|reps
+dumbbell-incline-row|Dumbbell Incline Row|Back|Back|Upper Back,Biceps|Dumbbell|reps
+dumbbell-incline-y-raise|Dumbbell Incline Y Raise|Back|Upper Back|Shoulders|Dumbbell|reps
+dumbbell-lateral-lunge|Dumbbell Lateral Lunge|Quads|Quads|Glutes,Adductors,Hamstrings|Dumbbell|reps
+dumbbell-overhead-tricep-extension|Dumbbell Overhead Tricep Extension|Triceps|Triceps|Shoulders|Dumbbell|reps
+dumbbell-preacher-curl|Dumbbell Preacher Curl|Biceps|Biceps|Forearms|Dumbbell|reps
+dumbbell-pullover|Dumbbell Pullover|Chest|Chest|Lats,Triceps|Dumbbell|reps
+dumbbell-romanian-deadlift|Dumbbell Romanian Deadlift|Hamstrings|Hamstrings|Glutes,Lower Back|Dumbbell|reps
+seated-dumbbell-press|Dumbbell Seated Shoulder Press|Shoulders|Shoulders|Triceps|Dumbbell|reps
+dumbbell-shrug|Dumbbell Shrug|Back|Upper Back|Forearms|Dumbbell|reps
+dumbbell-side-bend|Dumbbell Side Bend|Core|Core|Grip|Dumbbell|reps
+dumbbell-squeeze-press|Dumbbell Squeeze Press|Chest|Chest|Triceps|Dumbbell|reps
+dumbbell-sumo-deadlift|Dumbbell Sumo Deadlift|Back|Posterior Chain|Glutes,Quads,Adductors|Dumbbell|reps
+dumbbell-sumo-squat|Dumbbell Sumo Squat|Glutes|Glutes|Quads,Adductors,Hamstrings|Dumbbell|reps
+dumbbell-upright-row|Dumbbell Upright Row|Shoulders|Shoulders|Upper Back|Dumbbell|reps
+ez-bar-curl|EZ-Bar Curl|Biceps|Biceps|Forearms|Barbell|reps
+elliptical|Elliptical|Cardio|Legs|Cardio|Cardio|time
+explosive-push-up|Explosive Push-up|Chest|Chest|Triceps,Shoulders,Core|Bodyweight|reps
+face-pull|Face Pull|Back|Upper Back|Rear Delts,Shoulders|Cable|reps
+farmer-carry|Farmer Carry|Forearms|Forearms|Upper Back,Core|Dumbbell|cardio
+fast-feet|Fast Feet|Calves|Calves|Legs,Cardio|Bodyweight|time
+feet-elevated-pike-push-up|Feet-Elevated Pike Push-up|Shoulders|Shoulders|Triceps,Chest,Core|Bodyweight|reps
+fire-hydrant|Fire Hydrant|Glutes|Glutes|Core|Bodyweight|reps
+flutter-kick|Flutter Kick|Core|Core|Quads|Bodyweight|time
+forward-lunge|Forward Lunge|Quads|Quads|Glutes,Hamstrings,Core|Bodyweight|reps
+frog-pump|Frog Pump|Glutes|Glutes|Hamstrings|Bodyweight|reps
+front-raise|Front Raise|Shoulders|Shoulders|Chest|Dumbbell|reps
+front-squat|Front Squat|Quads|Quads|Core,Glutes|Barbell|reps
+front-foot-elevated-split-squat|Front-Foot Elevated Split Squat|Quads|Quads|Glutes,Core|Dumbbell|reps
+ghd-sit-up|GHD Sit-Up|Core|Core|Hips|Machine|reps
+glute-bridge|Glute Bridge|Glutes|Glutes|Hamstrings|Bodyweight|reps
+glute-bridge-march|Glute Bridge March|Glutes|Glutes|Hamstrings,Core|Bodyweight|reps
+glute-focused-back-extension|Glute-Focused Back Extension|Glutes|Glutes|Hamstrings,Lower Back|Bodyweight|reps
+glute-ham-raise|Glute-Ham Raise|Hamstrings|Hamstrings|Glutes|Machine|reps
+goblet-squat|Goblet Squat|Quads|Quads|Glutes,Core|Dumbbell|reps
+good-morning|Good Morning|Hamstrings|Hamstrings|Glutes,Lower Back|Barbell|reps
+hack-squat|Hack Squat|Quads|Quads|Glutes|Machine|reps
+half-burpee|Half Burpee|Core|Core|Legs,Shoulders,Cardio|Bodyweight|reps
+half-kneeling-pallof-press|Half-Kneeling Pallof Press|Core|Core|Glutes,Shoulders|Cable|reps
+hammer-curl|Hammer Curl|Biceps|Biceps|Forearms|Dumbbell|reps
+hamstring-stretch|Hamstring Stretch|Stretching|Hamstrings|Calves,Mobility|Bodyweight|time
+handstand-push-up|Handstand Push-up|Shoulders|Shoulders|Triceps,Core,Chest|Bodyweight|reps
+hanging-knee-raise|Hanging Knee Raise|Core|Core|Grip|Bodyweight|reps
+hanging-leg-raise|Hanging Leg Raise|Core|Core|Grip|Bodyweight|reps
+heel-tap|Heel Tap|Core|Core||Bodyweight|reps
+heel-elevated-goblet-squat|Heel-Elevated Goblet Squat|Quads|Quads|Glutes,Core|Dumbbell|reps
+high-cable-crossover|High Cable Crossover|Chest|Chest|Shoulders|Cable|reps
+high-knees|High Knees|Quads|Legs|Core,Cardio|Bodyweight|time
+hiking|Hiking|Cardio|Legs|Glutes,Cardio|Cardio|cardio
+hindu-push-up|Hindu Push-up|Chest|Chest|Shoulders,Triceps,Core|Bodyweight|reps
+hip-abduction-machine|Hip Abduction Machine|Glutes|Glutes|Core|Machine|reps
+hip-adduction-machine|Hip Adduction Machine|Adductors|Adductors|Core|Machine|reps
+hip-airplane|Hip Airplane|Glutes|Glutes|Hamstrings,Core|Bodyweight|reps
+hollow-body-hold|Hollow Body Hold|Core|Core|Quads|Bodyweight|time
+hollow-rock|Hollow Rock|Core|Core|Quads|Bodyweight|reps
+inchworm|Inchworm|Core|Core|Shoulders,Hamstrings,Chest|Bodyweight|reps
+incline-bench-press|Incline Bench Press|Chest|Chest|Shoulders,Triceps|Barbell|reps
+incline-cable-fly|Incline Cable Fly|Chest|Chest|Shoulders|Cable|reps
+incline-dumbbell-curl|Incline Dumbbell Curl|Biceps|Biceps|Forearms|Dumbbell|reps
+incline-dumbbell-press|Incline Dumbbell Press|Chest|Chest|Shoulders,Triceps|Dumbbell|reps
+incline-push-up|Incline Push-up|Chest|Chest|Triceps,Shoulders,Core|Bodyweight|reps
+inverted-row|Inverted Row|Back|Back|Biceps,Core|Bodyweight|reps
+jm-press|JM Press|Triceps|Triceps|Chest|Barbell|reps
+jump-rope|Jump Rope|Cardio|Calves|Cardio,Shoulders|Cardio|time
+jump-squat|Jump Squat|Quads|Quads|Glutes,Calves|Bodyweight|reps
+jumping-jack|Jumping Jack|Quads|Legs|Shoulders,Calves,Cardio|Bodyweight|time
+kettlebell-clean-and-press|Kettlebell Clean and Press|Shoulders|Shoulders|Glutes,Triceps|Kettlebell|reps
+kettlebell-goblet-squat|Kettlebell Goblet Squat|Quads|Quads|Glutes|Kettlebell|reps
+kettlebell-romanian-deadlift|Kettlebell Romanian Deadlift|Hamstrings|Hamstrings|Glutes,Lower Back|Kettlebell|reps
+kettlebell-snatch|Kettlebell Snatch|Full body|Posterior Chain|Shoulders,Glutes|Kettlebell|reps
+kettlebell-swing|Kettlebell Swing|Glutes|Glutes|Hamstrings,Core,Cardio|Kettlebell|reps
+knee-push-up|Knee Push-up|Chest|Chest|Triceps,Shoulders,Core|Bodyweight|reps
+kneeling-hip-flexor-stretch|Kneeling Hip Flexor Stretch|Stretching|Hips|Quads,Mobility|Bodyweight|time
+l-sit-hold|L-Sit Hold|Core|Core|Triceps,Quads,Shoulders|Bodyweight|time
+l-sit-pull-up|L-Sit Pull-up|Back|Lats|Biceps,Core,Forearms|Bodyweight|reps
+landmine-press|Landmine Press|Shoulders|Shoulders|Chest,Triceps|Barbell|reps
+landmine-romanian-deadlift|Landmine Romanian Deadlift|Hamstrings|Hamstrings|Glutes,Lower Back|Barbell|reps
+landmine-squat|Landmine Squat|Quads|Quads|Glutes,Core|Barbell|reps
+landmine-twist|Landmine Twist|Core|Core|Shoulders|Barbell|reps
+lat-pulldown|Lat Pulldown|Back|Lats|Biceps|Cable|reps
+lateral-lunge|Lateral Lunge|Quads|Quads|Glutes,Hamstrings,Core|Bodyweight|reps
+lateral-raise|Lateral Raise|Shoulders|Shoulders|Upper Back|Dumbbell|reps
+lateral-shuffle|Lateral Shuffle|Quads|Legs|Glutes,Calves,Cardio|Bodyweight|time
+leg-curl|Leg Curl|Hamstrings|Hamstrings|Calves|Machine|reps
+leg-extension|Leg Extension|Quads|Quads||Machine|reps
+leg-press|Leg Press|Quads|Quads|Glutes,Hamstrings|Machine|reps
+leg-press-calf-raise|Leg Press Calf Raise|Calves|Calves||Machine|reps
+leg-swings-stretch|Leg Swings|Stretching|Mobility|Hips,Hamstrings,Quads|Bodyweight|time
+lever-bent-over-row|Lever Bent-Over Row|Back|Back|Lats,Biceps|Machine|reps
+lever-bicep-curl|Lever Bicep Curl|Biceps|Biceps|Forearms|Machine|reps
+lever-deadlift|Lever Deadlift|Back|Posterior Chain|Glutes,Hamstrings,Back|Machine|reps
+lever-decline-chest-press|Lever Decline Chest Press|Chest|Chest|Triceps|Machine|reps
+lever-front-pulldown|Lever Front Pulldown|Back|Lats|Back,Biceps|Machine|reps
+lever-gripless-shrug|Lever Gripless Shrug|Back|Upper Back||Machine|reps
+lever-gripper|Lever Gripper|Forearms|Forearms||Machine|reps
+lever-high-row|Lever High Row|Back|Lats|Back,Biceps|Machine|reps
+lever-hip-thrust|Lever Hip Thrust|Glutes|Glutes|Hamstrings|Machine|reps
+lever-incline-chest-press|Lever Incline Chest Press|Chest|Chest|Shoulders,Triceps|Machine|reps
+lever-iso-lateral-chest-press|Lever Iso-Lateral Chest Press|Chest|Chest|Triceps,Shoulders|Machine|reps
+lever-iso-lateral-row|Lever Iso-Lateral Row|Back|Back|Lats,Biceps|Machine|reps
+lever-kneeling-leg-curl|Lever Kneeling Leg Curl|Hamstrings|Hamstrings|Calves|Machine|reps
+lever-lying-chest-press|Lever Lying Chest Press|Chest|Chest|Triceps,Shoulders|Machine|reps
+lever-lying-t-bar-row|Lever Lying T-Bar Row|Back|Back|Upper Back,Biceps|Machine|reps
+lever-narrow-grip-seated-row|Lever Narrow-Grip Seated Row|Back|Back|Biceps,Lats|Machine|reps
+lever-neck-extension|Lever Neck Extension|Neck|Neck||Machine|reps
+lever-neck-flexion|Lever Neck Flexion|Neck|Neck||Machine|reps
+lever-one-arm-preacher-curl|Lever One-Arm Preacher Curl|Biceps|Biceps||Machine|reps
+lever-overhead-triceps-extension|Lever Overhead Triceps Extension|Triceps|Triceps||Machine|reps
+lever-pullover|Lever Pullover|Back|Lats|Chest,Triceps|Machine|reps
+lever-reverse-shoulder-press|Lever Reverse Shoulder Press|Shoulders|Shoulders|Triceps|Machine|reps
+lever-reverse-grip-pulldown|Lever Reverse-Grip Pulldown|Back|Lats|Biceps|Machine|reps
+lever-rotary-torso|Lever Rotary Torso|Core|Core||Machine|reps
+lever-seated-back-extension|Lever Seated Back Extension|Back|Lower Back|Glutes|Machine|reps
+lever-seated-calf-press|Lever Seated Calf Press|Calves|Calves||Machine|reps
+lever-seated-crunch|Lever Seated Crunch|Core|Core||Machine|reps
+lever-seated-dip|Lever Seated Dip|Triceps|Triceps|Chest|Machine|reps
+lever-seated-leg-press|Lever Seated Leg Press|Quads|Quads|Glutes|Machine|reps
+lever-seated-low-row|Lever Seated Low Row|Back|Back|Lats,Biceps|Machine|reps
+lever-shrug|Lever Shrug|Back|Upper Back|Forearms|Machine|reps
+lever-standing-chest-press|Lever Standing Chest Press|Chest|Chest|Triceps,Shoulders|Machine|reps
+lever-standing-hip-flexion|Lever Standing Hip Flexion|Core|Hips|Quads|Machine|reps
+lever-standing-leg-curl|Lever Standing Leg Curl|Hamstrings|Hamstrings|Calves|Machine|reps
+lever-triceps-extension|Lever Triceps Extension|Triceps|Triceps||Machine|reps
+lever-wide-grip-seated-row|Lever Wide-Grip Seated Row|Back|Upper Back|Back,Rear Delts|Machine|reps
+low-cable-crossover|Low Cable Crossover|Chest|Chest|Shoulders|Cable|reps
+lying-hamstring-walkout|Lying Hamstring Walkout|Hamstrings|Hamstrings|Glutes,Core|Bodyweight|reps
+lying-leg-curl|Lying Leg Curl|Hamstrings|Hamstrings|Calves|Machine|reps
+lying-leg-raise|Lying Leg Raise|Core|Core|Quads|Bodyweight|reps
+machine-chest-press|Machine Chest Press|Chest|Chest|Triceps,Shoulders|Machine|reps
+machine-glute-kickback|Machine Glute Kickback|Glutes|Glutes|Hamstrings|Machine|reps
+machine-lateral-raise|Machine Lateral Raise|Shoulders|Shoulders|Upper Back|Machine|reps
+machine-row|Machine Row|Back|Back|Biceps|Machine|reps
+machine-shoulder-press|Machine Shoulder Press|Shoulders|Shoulders|Triceps|Machine|reps
+meadows-row|Meadows Row|Back|Back|Biceps,Rear Delts|Barbell|reps
+mountain-climber|Mountain Climber|Core|Core|Shoulders,Legs|Bodyweight|time
+negative-pull-up|Negative Pull-up|Back|Lats|Biceps,Upper Back,Forearms|Bodyweight|reps
+neutral-grip-pull-up|Neutral-Grip Pull-up|Back|Lats|Biceps,Core|Bodyweight|reps
+nordic-hamstring-curl|Nordic Hamstring Curl|Hamstrings|Hamstrings|Glutes,Calves|Bodyweight|reps
+one-arm-dumbbell-row|One-Arm Dumbbell Row|Back|Back|Biceps|Dumbbell|reps
+overhead-press|Overhead Press|Shoulders|Shoulders|Triceps|Barbell|reps
+overhead-squat|Overhead Squat|Quads|Quads|Shoulders,Core|Barbell|reps
+overhead-tricep-extension|Overhead Tricep Extension|Triceps|Triceps|Shoulders|Cable|reps
+pallof-press|Pallof Press|Core|Core|Shoulders|Cable|reps
+pec-deck|Pec Deck|Chest|Chest|Shoulders|Machine|reps
+pendlay-row|Pendlay Row|Back|Back|Biceps,Rear Delts|Barbell|reps
+pendulum-squat|Pendulum Squat|Quads|Quads|Glutes|Machine|reps
+pike-push-up|Pike Push-up|Shoulders|Shoulders|Triceps,Chest,Core|Bodyweight|reps
+pistol-squat|Pistol Squat|Quads|Quads|Glutes,Hamstrings,Core|Bodyweight|reps
+plank|Plank|Core|Core|Shoulders|Bodyweight|time
+plank-jack|Plank Jack|Core|Core|Shoulders,Cardio|Bodyweight|time
+plank-shoulder-tap|Plank Shoulder Tap|Core|Core|Shoulders,Chest|Bodyweight|reps
+plate-front-raise|Plate Front Raise|Shoulders|Shoulders|Chest|Other|reps
+power-clean|Power Clean|Full body|Posterior Chain|Quads,Shoulders|Barbell|reps
+preacher-curl|Preacher Curl|Biceps|Biceps|Forearms|Machine|reps
+prone-t-raise|Prone T Raise|Back|Upper Back|Rear Delts,Shoulders|Bodyweight|reps
+prone-y-raise|Prone Y Raise|Back|Upper Back|Rear Delts,Shoulders|Bodyweight|reps
+pull-up|Pull-up|Back|Lats|Biceps,Core|Bodyweight|reps
+push-press|Push Press|Shoulders|Shoulders|Triceps,Quads|Barbell|reps
+push-up|Push-up|Chest|Chest|Triceps,Core|Bodyweight|reps
+push-up-shoulder-tap|Push-up Shoulder Tap|Core|Core|Chest,Shoulders,Triceps|Bodyweight|reps
+rack-pull|Rack Pull|Back|Back|Glutes,Hamstrings|Barbell|reps
+rear-delt-fly|Rear Delt Fly|Shoulders|Rear Delts|Upper Back|Dumbbell|reps
+reverse-crunch|Reverse Crunch|Core|Core||Bodyweight|reps
+reverse-curl|Reverse Curl|Forearms|Forearms|Biceps|Barbell|reps
+reverse-hack-squat|Reverse Hack Squat|Quads|Quads|Glutes,Hamstrings|Machine|reps
+reverse-hyperextension|Reverse Hyperextension|Glutes|Glutes|Hamstrings,Lower Back|Machine|reps
+reverse-lunge|Reverse Lunge|Quads|Quads|Glutes,Hamstrings|Dumbbell|reps
+reverse-pec-deck|Reverse Pec Deck|Shoulders|Rear Delts|Upper Back|Machine|reps
+reverse-snow-angel|Reverse Snow Angel|Back|Upper Back|Rear Delts,Lower Back,Shoulders|Bodyweight|reps
+reverse-grip-barbell-row|Reverse-Grip Barbell Row|Back|Back|Lats,Biceps|Barbell|reps
+reverse-grip-lat-pulldown|Reverse-Grip Lat Pulldown|Back|Lats|Biceps|Cable|reps
+reverse-grip-triceps-pushdown|Reverse-Grip Triceps Pushdown|Triceps|Triceps||Cable|reps
+romanian-deadlift|Romanian Deadlift|Hamstrings|Hamstrings|Glutes,Lower Back|Barbell|reps
+rope-hammer-curl|Rope Hammer Curl|Biceps|Biceps|Forearms|Cable|reps
+rope-tricep-pushdown|Rope Tricep Pushdown|Triceps|Triceps|Shoulders|Cable|reps
+rowing|Rowing|Cardio|Back|Legs,Cardio|Cardio|cardio
+running|Running|Cardio|Legs|Cardio|Cardio|cardio
+russian-twist|Russian Twist|Core|Core|Shoulders|Bodyweight|reps
+scapular-pull-up|Scapular Pull-up|Back|Lats|Upper Back,Forearms,Core|Bodyweight|reps
+scapular-push-up|Scapular Push-up|Back|Upper Back|Chest,Shoulders,Core|Bodyweight|reps
+seal-jack|Seal Jack|Chest|Chest|Shoulders,Legs,Cardio|Bodyweight|time
+seal-row|Seal Row|Back|Back|Upper Back,Biceps|Barbell|reps
+seated-row|Seated Cable Row|Back|Back|Biceps,Rear Delts|Cable|reps
+seated-calf-raise|Seated Calf Raise|Calves|Calves||Machine|reps
+seated-forward-fold-stretch|Seated Forward Fold|Stretching|Hamstrings|Back,Calves,Mobility|Bodyweight|time
+seated-knee-tuck|Seated Knee Tuck|Core|Core|Quads|Bodyweight|reps
+seated-leg-curl|Seated Leg Curl|Hamstrings|Hamstrings|Calves|Machine|reps
+shrimp-squat|Shrimp Squat|Quads|Quads|Glutes,Hamstrings,Core|Bodyweight|reps
+side-plank|Side Plank|Core|Core|Shoulders|Bodyweight|time
+side-plank-hip-dip|Side Plank Hip Dip|Core|Core|Shoulders,Glutes|Bodyweight|reps
+side-lying-hip-abduction|Side-Lying Hip Abduction|Glutes|Glutes|Core|Bodyweight|reps
+side-lying-leg-raise|Side-Lying Leg Raise|Glutes|Glutes|Core|Bodyweight|reps
+single-arm-dumbbell-tricep-extension|Single Arm Dumbbell Tricep Extension|Triceps|Triceps|Shoulders|Dumbbell|reps
+single-dumbbell-skullcrusher|Single Dumbbell Skullcrusher|Triceps|Triceps|Shoulders|Dumbbell|reps
+single-arm-cable-row|Single-Arm Cable Row|Back|Back|Biceps,Rear Delts|Cable|reps
+single-arm-lat-pulldown|Single-Arm Lat Pulldown|Back|Lats|Biceps|Cable|reps
+single-arm-triceps-pushdown|Single-Arm Triceps Pushdown|Triceps|Triceps||Cable|reps
+single-leg-box-squat|Single-Leg Box Squat|Quads|Quads|Glutes,Hamstrings,Core|Bodyweight|reps
+single-leg-calf-raise|Single-Leg Calf Raise|Calves|Calves|Core|Bodyweight|reps
+single-leg-glute-bridge|Single-Leg Glute Bridge|Glutes|Glutes|Hamstrings|Bodyweight|reps
+single-leg-leg-extension|Single-Leg Leg Extension|Quads|Quads||Machine|reps
+single-leg-leg-press|Single-Leg Leg Press|Quads|Quads|Glutes|Machine|reps
+single-leg-romanian-deadlift|Single-Leg Romanian Deadlift|Hamstrings|Hamstrings|Glutes,Core|Dumbbell|reps
+sissy-squat|Sissy Squat|Quads|Quads|Core,Calves|Bodyweight|reps
+skater-hop|Skater Hop|Quads|Legs|Glutes,Calves,Cardio|Bodyweight|reps
+skater-squat|Skater Squat|Quads|Quads|Glutes,Hamstrings,Core|Bodyweight|reps
+skierg|SkiErg|Cardio|Back|Triceps,Core,Cardio|Cardio|cardio
+skull-crusher|Skull Crusher|Triceps|Triceps|Shoulders|Barbell|reps
+sled-pull|Sled Pull|Full body|Back|Quads,Glutes|Other|reps
+sled-push|Sled Push|Full body|Quads|Glutes,Calves|Other|reps
+smith-machine-behind-the-neck-press|Smith Machine Behind-the-Neck Press|Shoulders|Shoulders|Triceps|Smith machine|reps
+smith-machine-bench-press|Smith Machine Bench Press|Chest|Chest|Triceps,Shoulders|Smith machine|reps
+smith-machine-bent-over-row|Smith Machine Bent-Over Row|Back|Back|Lats,Biceps|Smith machine|reps
+smith-machine-bulgarian-split-squat|Smith Machine Bulgarian Split Squat|Quads|Quads|Glutes,Core|Smith machine|reps
+smith-machine-calf-raise|Smith Machine Calf Raise|Calves|Calves||Smith machine|reps
+smith-machine-close-grip-bench-press|Smith Machine Close-Grip Bench Press|Triceps|Triceps|Chest|Smith machine|reps
+smith-machine-deadlift|Smith Machine Deadlift|Back|Posterior Chain|Glutes,Hamstrings,Back|Smith machine|reps
+smith-machine-decline-bench-press|Smith Machine Decline Bench Press|Chest|Chest|Triceps|Smith machine|reps
+smith-machine-front-squat|Smith Machine Front Squat|Quads|Quads|Glutes|Smith machine|reps
+smith-machine-good-morning|Smith Machine Good Morning|Hamstrings|Hamstrings|Glutes,Lower Back|Smith machine|reps
+smith-machine-hack-squat|Smith Machine Hack Squat|Quads|Quads|Glutes|Smith machine|reps
+smith-machine-hip-thrust|Smith Machine Hip Thrust|Glutes|Glutes|Hamstrings,Core|Smith machine|reps
+smith-machine-incline-bench-press|Smith Machine Incline Bench Press|Chest|Chest|Shoulders,Triceps|Smith machine|reps
+smith-machine-reverse-lunge|Smith Machine Reverse Lunge|Quads|Quads|Glutes,Hamstrings,Core|Smith machine|reps
+smith-machine-romanian-deadlift|Smith Machine Romanian Deadlift|Hamstrings|Hamstrings|Glutes,Lower Back|Smith machine|reps
+smith-machine-seated-calf-raise|Smith Machine Seated Calf Raise|Calves|Calves||Smith machine|reps
+smith-machine-shoulder-press|Smith Machine Shoulder Press|Shoulders|Shoulders|Triceps|Smith machine|reps
+smith-machine-shrug|Smith Machine Shrug|Back|Upper Back|Forearms|Smith machine|reps
+smith-machine-split-squat|Smith Machine Split Squat|Quads|Quads|Glutes,Core|Smith machine|reps
+smith-machine-squat|Smith Machine Squat|Quads|Quads|Glutes,Core|Smith machine|reps
+smith-machine-upright-row|Smith Machine Upright Row|Shoulders|Shoulders|Upper Back|Smith machine|reps
+snatch|Snatch|Full body|Posterior Chain|Shoulders,Quads|Barbell|reps
+spider-curl|Spider Curl|Biceps|Biceps|Forearms|Dumbbell|reps
+split-squat|Split Squat|Quads|Quads|Glutes,Core|Dumbbell|reps
+sprawl|Sprawl|Quads|Legs|Core,Shoulders,Cardio|Bodyweight|reps
+squat-thrust|Squat Thrust|Core|Core|Legs,Shoulders,Cardio|Bodyweight|reps
+stability-ball-hamstring-curl|Stability Ball Hamstring Curl|Hamstrings|Hamstrings|Glutes,Core|Other|reps
+stair-climber|Stair Climber|Cardio|Legs|Cardio|Cardio|time
+standing-calf-raise|Standing Calf Raise|Calves|Calves||Machine|reps
+standing-dumbbell-press|Standing Dumbbell Press|Shoulders|Shoulders|Triceps,Core|Dumbbell|reps
+standing-quad-stretch|Standing Quad Stretch|Stretching|Quads|Hips,Mobility|Bodyweight|time
+step-down|Step-Down|Quads|Quads|Glutes,Hamstrings,Calves|Bodyweight|reps
+step-up|Step-Up|Quads|Quads|Glutes|Dumbbell|reps
+straight-arm-pulldown|Straight-Arm Pulldown|Back|Lats|Core|Cable|reps
+sumo-deadlift|Sumo Deadlift|Back|Posterior Chain|Glutes,Quads|Barbell|reps
+superman|Superman|Back|Lower Back|Glutes,Upper Back,Hamstrings|Bodyweight|reps
+superman-hold|Superman Hold|Back|Lower Back|Glutes,Upper Back,Hamstrings|Bodyweight|time
+svend-press|Svend Press|Chest|Chest|Shoulders|Other|reps
+swimming|Swimming|Cardio|Back|Shoulders,Cardio|Cardio|cardio
+t-bar-row|T-Bar Row|Back|Back|Biceps,Rear Delts|Machine|reps
+tibialis-raise-machine|Tibialis Raise Machine|Calves|Calves||Machine|reps
+toe-touch|Toe Touch|Core|Core||Bodyweight|reps
+torso-twist-stretch|Torso Twists|Stretching|Mobility|Core,Back|Bodyweight|time
+towel-hamstring-curl|Towel Hamstring Curl|Hamstrings|Hamstrings|Glutes,Core|Bodyweight|reps
+towel-pull-up|Towel Pull-up|Back|Lats|Biceps,Forearms,Upper Back|Bodyweight|reps
+towel-row|Towel Row|Back|Back|Biceps,Upper Back,Core|Bodyweight|reps
+trap-bar-deadlift|Trap Bar Deadlift|Back|Posterior Chain|Quads,Grip|Barbell|reps
+treadmill-incline-walk|Treadmill Incline Walk|Cardio|Legs|Glutes,Cardio|Cardio|cardio
+tricep-kickback|Tricep Kickback|Triceps|Triceps|Shoulders|Dumbbell|reps
+tricep-pushdown|Tricep Pushdown|Triceps|Triceps|Shoulders|Cable|reps
+dumbbell-skull-crusher|Two Dumbbell Skullcrusher|Triceps|Triceps|Shoulders|Dumbbell|reps
+typewriter-push-up|Typewriter Push-up|Chest|Chest|Triceps,Shoulders,Core|Bodyweight|reps
+upright-row|Upright Row|Shoulders|Shoulders|Upper Back,Biceps|Barbell|reps
+v-squat|V-Squat|Quads|Quads|Glutes|Machine|reps
+v-up|V-Up|Core|Core|Quads|Bodyweight|reps
+vertical-leg-press|Vertical Leg Press|Quads|Quads|Glutes|Machine|reps
+viking-press|Viking Press|Shoulders|Shoulders|Triceps|Machine|reps
+walking|Walking|Cardio|Legs|Cardio|Cardio|cardio
+walking-lunge|Walking Lunge|Quads|Quads|Glutes,Hamstrings|Dumbbell|reps
+wall-calf-stretch|Wall Calf Stretch|Stretching|Calves|Mobility|Bodyweight|time
+wall-handstand-push-up|Wall Handstand Push-up|Shoulders|Shoulders|Triceps,Core,Chest|Bodyweight|reps
+wall-push-up|Wall Push-up|Chest|Chest|Triceps,Shoulders|Bodyweight|reps
+wall-sit|Wall Sit|Quads|Quads|Glutes,Core|Bodyweight|time
+wall-walk|Wall Walk|Shoulders|Shoulders|Core,Chest,Triceps|Bodyweight|reps
+weighted-chin-up|Weighted Chin-up|Biceps|Biceps|Lats|Bodyweight|reps
+weighted-crunch|Weighted Crunch|Core|Core||Other|reps
+weighted-dip|Weighted Dip|Triceps|Triceps|Chest,Shoulders|Bodyweight|reps
+weighted-pull-up|Weighted Pull-up|Back|Lats|Biceps|Bodyweight|reps
+weighted-push-up|Weighted Push-up|Chest|Chest|Triceps,Core|Bodyweight|reps
+weighted-russian-twist|Weighted Russian Twist|Core|Core|Shoulders|Dumbbell|reps
+wide-push-up|Wide Push-up|Chest|Chest|Shoulders,Triceps,Core|Bodyweight|reps
+wide-grip-lat-pulldown|Wide-Grip Lat Pulldown|Back|Lats|Biceps|Cable|reps
+worlds-greatest-stretch|World's Greatest Stretch|Stretching|Mobility|Hips,Hamstrings,Upper Back|Bodyweight|time
+wrist-curl|Wrist Curl|Forearms|Forearms||Barbell|reps
+wrist-extension|Wrist Extension|Forearms|Forearms||Dumbbell|reps
+wrist-roller|Wrist Roller|Forearms|Forearms|Shoulders|Other|reps
+zercher-squat|Zercher Squat|Quads|Quads|Glutes,Core|Barbell|reps
+zottman-curl|Zottman Curl|Biceps|Biceps|Forearms|Dumbbell|reps
+`.trim().split('\n').map(l => { const [pic, name, muscle, target, also, equip, mode] = l.split('|'); return { pic, name, muscle, target, also: also ? also.split(',') : [], equip, mode }; });
+const INFO = new Map(CATALOGUE.map(c => [c.pic, c]));
+/* The first version had 24 exercises. They keep their id, and so their history, and take over the matching picture. */
+const FIRST = {"Chest press": "machine-chest-press", "Bench press": "bench-press", "Pec deck": "pec-deck", "Cable crossover": "cable-fly", "Lat pulldown": "lat-pulldown", "Seated row": "seated-row", "Pull-up": "pull-up", "Deadlift": "deadlift", "Shoulder press": "machine-shoulder-press", "Lateral raise": "lateral-raise", "EZ bar curl": "ez-bar-curl", "Dumbbell curl": "bicep-curl", "Triceps pushdown": "tricep-pushdown", "Dip": "dip", "Barbell squat": "squat", "Smith machine squat": "smith-machine-squat", "Leg press": "leg-press", "Leg extension": "leg-extension", "Leg curl": "leg-curl", "Hip thrust": "hip-thrust", "Calf raise": "standing-calf-raise", "Crunch": "crunch", "Kettlebell swing": "kettlebell-swing", "Push-up": "push-up"};
+const CATALOGUE_VERSION = 1;
+/* Adds built-in exercises that are missing. Returns true when something changed. */
+function upgrade(data) {
+  if ((data.meta.catalogue || 0) >= CATALOGUE_VERSION) return false;
+  const byPic = new Set(data.exercises.map(e => e.pic).filter(Boolean)), named = new Map(data.exercises.map(e => [e.name.toLowerCase(), e]));
+  for (const e of data.exercises) {
+    const c = !e.pic && INFO.get(Object.hasOwn(FIRST, e.name) ? FIRST[e.name] : '');
+    if (c && !byPic.has(c.pic)) {
+      byPic.add(c.pic); Object.assign(e, { pic: c.pic, muscle: c.muscle, equip: c.equip, mode: c.mode });
+      if ([undefined, e].includes(named.get(c.name.toLowerCase()))) { e.name = c.name; named.set(c.name.toLowerCase(), e); }
+    }
+    e.pic ??= null; e.equip ??= 'Other'; e.mode ??= 'reps';
+  }
+  for (const c of CATALOGUE) if (!byPic.has(c.pic)) {
+    const own = named.get(c.name.toLowerCase());
+    if (own) { own.pic ??= c.pic; continue; }
+    data.exercises.push({ id: 'x-' + c.pic, name: c.name, muscle: c.muscle, equip: c.equip, mode: c.mode, pic: c.pic, icon: 'plate', photo: null, archived: false });
+  }
+  data.meta.catalogue = CATALOGUE_VERSION;
+  return true;
+}
 const freshMeta = () => ({ key: 'app', name: '', unit: 'kg', goals: [], lastBackup: null });
 
 /* ---------- Storage ---------- */
@@ -408,14 +911,48 @@ async function load() {
   const got = await transact(STORES, 'readonly', tx => STORES.map(n => tx.objectStore(n).getAll()));
   STORES.forEach((n, i) => { if (n !== 'meta') S[n] = got[i].result; });
   const meta = got[4].result[0];
-  if (meta) { S.meta = meta; return; }
-  S.exercises = STARTER.map(([name, muscle, icon]) => ({ id: uid(), name, muscle, icon, photo: null, archived: false }));
-  S.meta = freshMeta();
+  if (meta) { S.meta = meta; if (upgrade(S)) await replaceAll(S); return; }
+  S.exercises = []; S.meta = freshMeta(); upgrade(S);
   await replaceAll(S);
 }
 const exercise = id => S.exercises.find(e => e.id === id);
 const library = () => S.exercises.filter(e => !e.archived).sort(byName);
 const activeSession = () => S.sessions.find(s => s.status === 'active');
+
+/* ---------- Drawings ---------- */
+const PICTURES = 'pictures.json?v=1';
+let ART = null, artFailed = false;
+async function loadPictures() {
+  try {
+    let res, store = null;
+    try { store = await caches.open('pumptrack-pictures'); res = await store.match(PICTURES); } catch { /* No cache in this browser: load it each time. */ }
+    if (!res) {
+      res = await fetch(PICTURES);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      if (store) {
+        await store.put(PICTURES, res.clone());
+        for (const k of await store.keys()) if (!k.url.endsWith(PICTURES)) await store.delete(k);
+      }
+    }
+    ART = (await res.json()).pictures; artFailed = false;
+  } catch (e) { console.error(e); artFailed = true; if (route[0] === 'exercises') render(); }
+  hydrate();
+}
+function artSvg(slug, frame) {
+  const p = Object.hasOwn(ART, slug) ? ART[slug] : null; if (!p) return gymIcon('plate');
+  const f = frame === null ? p.t || p.f[1] : p.f[frame], [x, y, s] = p.b;
+  return `<svg class="art" viewBox="${x} ${y} ${s} ${s}" aria-hidden="true">${typeof f === 'string' ? `<path fill-rule="evenodd" ${frame === null ? '' : 'transform="scale(.5)" '}d="${esc(f)}"/>` : f.map(([k, d]) => `<path class="${esc(k)}" d="${esc(d)}"/>`).join('')}</svg>`;
+}
+const fill = el => { if (!el.dataset.on) { el.dataset.on = 1; el.innerHTML = artSvg(el.dataset.pic, null); } };
+const near = new IntersectionObserver(list => list.forEach(e => { if (e.isIntersecting) { near.unobserve(e.target); fill(e.target); } }), { rootMargin: '400px' });
+function hydrate() {
+  if (!ART) return;
+  document.querySelectorAll('[data-anim]:not([data-on])').forEach(el => { el.dataset.on = 1; el.insertAdjacentHTML('afterbegin', [0, 1, 2].map(i => artSvg(el.dataset.anim, i)).join('')); });
+  document.querySelectorAll('.pic[data-pic]:not([data-on])').forEach(el => near.observe(el));
+}
+new MutationObserver(hydrate).observe(document.body, { childList: true, subtree: true });
+/* Large moving picture; falls back to the photo or icon. */
+const bigPic = ex => ex.pic && !ex.photo ? `<div class="anim play" data-anim="${esc(ex.pic)}"><button data-act="pause">Pause</button></div>` : exPic(ex, 'big');
 
 /* ---------- Backup ---------- */
 const VERSION = 1;
@@ -445,6 +982,7 @@ function readBackup(text) {
   const exercises = list(raw.exercises, 'exercise').map(e => ({
     id: id(e?.id, 'exercise'), name: text_(e.name) || bad('an exercise has no name'),
     muscle: MUSCLES.includes(e.muscle) ? e.muscle : 'Other', icon: Object.hasOwn(ICONS, e.icon) ? e.icon : 'plate',
+    pic: INFO.has(e.pic) ? e.pic : null, equip: EQUIPMENT.includes(e.equip) ? e.equip : 'Other', mode: Object.hasOwn(MODES, e.mode) ? e.mode : 'reps',
     photo: typeof e.photo === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(e.photo) ? e.photo : null, archived: e.archived === true,
   }));
   const known = new Set(exercises.map(e => e.id));
@@ -461,16 +999,17 @@ function readBackup(text) {
       templateId: text_(s.templateId, 80) || null, name: text_(s.name) || 'Workout', colour: col(s.colour), status,
       entries: list(s.entries, 'workout exercise').map(e => ({
         exerciseId: known.has(e?.exerciseId) ? e.exerciseId : bad('a workout uses an unknown exercise'),
-        sets: list(e.sets, 'set').map(x => ({ kg: amount(x?.kg), reps: amount(x?.reps), note: text_(x?.note, 500), done: x?.done === true })),
+        sets: list(e.sets, 'set').map(x => ({ kg: amount(x?.kg), ...(x?.km ? { km: amount(x.km) } : {}), reps: amount(x?.reps), note: text_(x?.note, 500), done: x?.done === true })),
       })),
     };
   });
   const bodyweight = list(raw.bodyweight, 'body weight').map(b => ({ id: id(b?.id, 'weigh-in'), date: date(b.date, 'weigh-in'), kg: amount(b.kg) || bad('a weigh-in has no weight') }));
   const m = raw.meta && typeof raw.meta === 'object' ? raw.meta : bad('the profile is missing');
   const meta = {
-    key: 'app', name: text_(m.name), unit: m.unit === 'lb' ? 'lb' : 'kg', lastBackup: isDate(m.lastBackup) ? m.lastBackup : null,
+    key: 'app', name: text_(m.name), catalogue: Number.isInteger(m.catalogue) ? m.catalogue : 0, unit: m.unit === 'lb' ? 'lb' : 'kg', lastBackup: isDate(m.lastBackup) ? m.lastBackup : null,
     goals: list(m.goals, 'goal').map(g => ({ id: id(g?.id, 'goal'), text: text_(g.text) || bad('a goal has no text'), target: text_(g.target), done: g.done === true })),
   };
+  upgrade({ exercises, meta });
   const exported = new Date(raw.exported);
   return { exported: isNaN(exported) ? null : ymd(exported), data: { exercises, templates, sessions, bodyweight, meta } };
 }
@@ -586,25 +1125,26 @@ function chart(host, { kind, points, fmt, valueName, empty, whole }) {
 /* ---------- Screens ---------- */
 const TABS = [['train', 'Train'], ['calendar', 'Calendar'], ['exercises', 'Exercises'], ['evolution', 'Evolution'], ['profile', 'Profile']];
 const view = $('#view');
-const V = { month: today().slice(0, 7), muscle: '', search: '', range: '3m', evoEx: '', metric: 'e1rm', open: null };
+const V = { scroll: {}, equip: '', month: today().slice(0, 7), muscle: '', search: '', range: '3m', evoEx: '', metric: 'e1rm', open: null };
 let draft = null, route = ['train'];
 const go = path => { if (location.hash === '#/' + path) render(); else location.hash = '/' + path; };
 const backBtn = (to, label) => `<button class="back" data-act="go" data-to="${esc(to)}">${ui('left')}${esc(label)}</button>`;
 
 function render() {
   const [name, id] = route;
-  const screen = { train: trainScreen, calendar: calendarScreen, exercises: exercisesScreen, evolution: evolutionScreen, profile: profileScreen, session: sessionScreen, exercise: exerciseForm, template: templateForm }[name];
+  const screen = { train: trainScreen, calendar: calendarScreen, exercises: exercisesScreen, evolution: evolutionScreen, profile: profileScreen, session: sessionScreen, ex: exercisePage, exercise: exerciseForm, template: templateForm }[name];
   document.body.classList.toggle('focused', !TABS.some(t => t[0] === name));
   $('#tabs div').innerHTML = TABS.map(([k, t]) => `<a href="#/${k}" ${k === name ? 'aria-current="page"' : ''}>${ui(k, 24)}<span>${t}</span></a>`).join('');
   screen(id);
 }
 function onRoute() {
   const parts = location.hash.replace(/^#\/?/, '').split('/');
-  const known = ['train', 'calendar', 'exercises', 'evolution', 'profile', 'session', 'exercise', 'template'];
+  const known = ['train', 'calendar', 'exercises', 'evolution', 'profile', 'session', 'ex', 'exercise', 'template'];
+  const from = route[0]; V.scroll[from] = scrollY;
   route = known.includes(parts[0]) ? parts : ['train'];
   draft = null; V.open = null;
   if (sheet.open) closeSheet();
-  render(); scrollTo(0, 0);
+  render(); scrollTo(0, route[0] === 'exercises' && ['ex', 'exercise'].includes(from) ? V.scroll.exercises || 0 : 0);
 }
 
 /* Train */
@@ -614,6 +1154,7 @@ function trainScreen() {
   const inSafari = navigator.standalone === false;
   view.innerHTML = `<div class="top"><h1>Train</h1>${S.templates.length ? `<button class="btn" data-act="go" data-to="template/new">${ui('plus')}New day</button>` : ''}</div>
     ${inSafari ? '<p class="hint">Add PumpTrack to your home screen before you log anything: tap Share, then Add to Home Screen. Workouts entered here in Safari will not appear in the installed app.</p>' : ''}
+    ${done.length ? weekPanel() : ''}
     <div class="stack">
     ${act ? `<section class="day resume">${plate(act.colour)}<h2>${esc(act.name)}</h2><p class="quiet">In progress, ${plural(sessionSets(act), 'set')} done</p>
       <div class="acts"><button class="btn main" data-act="go" data-to="session/${esc(act.id)}">Resume workout</button></div></section>` : ''}
@@ -624,7 +1165,21 @@ function trainScreen() {
     ${S.templates.length ? '' : `<section class="section"><h2>Create your first workout day</h2>
       <p class="empty">A workout day is a list of exercises you repeat. Pick a name to begin, then choose the exercises.</p>
       <div class="chips" style="margin-top:12px">${[['Push', 'red'], ['Pull', 'blue'], ['Legs', 'yellow']].map(([n, c]) => `<button class="chip" data-act="newDay" data-name="${n}" data-colour="${c}">${plate(c)}${n}</button>`).join('')}
-      <button class="chip" data-act="go" data-to="template/new">Another name</button></div></section>`}`;
+      <button class="chip" data-act="go" data-to="template/new">Another name</button></div></section>`}
+    ${done.length ? newsPanel() : ''}`;
+}
+const lifted = v => `${Math.round(fromKg(v)).toLocaleString('en-GB')} ${unit()}`;
+function weekPanel() {
+  const w0 = weekStart(today()), [last, now] = weekly(addDays(w0, -7)), all = finished();
+  return `<section style="margin-bottom:26px"><h2 style="margin-bottom:12px">This week</h2><div class="strip">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((n, i) => {
+    const date = addDays(w0, i), on = all.filter(s => s.date === date), cls = `cell ${on.length ? 'on' : ''} ${date === today() ? 'today' : ''}`, num = `<span class="wd">${n}</span><span class="num">${+date.slice(8)}</span>`;
+    return on.length ? `<button class="${cls}" style="--c:${colour(on[0].colour)}" data-act="openDay" data-date="${date}" aria-label="${showDate(date)}, ${esc(on.map(s => s.name).join(' and '))}">${num}</button>` : `<div class="${cls}">${num}</div>`;
+  }).join('')}</div><div class="facts"><div><b>${plural(now.count, 'workout')}</b><span>${last.count} last week</span></div><div><b>${lifted(now.volume)}</b><span>${lifted(last.volume)} last week</span></div></div></section>`;
+}
+function newsPanel() {
+  const rec = recentRecords(3), s = finished().at(-1);
+  return `${rec.length ? `<section class="section"><h2>Latest records</h2><ul class="list">${rec.map(r => { const e = exercise(r.id); return `<li><button class="item" data-act="go" data-to="ex/${esc(r.id)}">${exPic(e)}<span class="grow"><b>${esc(e?.name)}</b><span class="quiet small">${setText(r.set, e?.mode)}${r.set.kg ? ' ' + unit() : ''}, ${showDate(r.date, { day: 'numeric', month: 'short' })}</span></span><span class="pr">${ui('medal', 22)}</span></button></li>`; }).join('')}</ul></section>` : ''}
+    <section class="section"><h2>Last workout</h2><ul class="list">${sessionRow(s)}</ul></section>`;
 }
 
 /* Workout day editor */
@@ -650,34 +1205,60 @@ function templateForm(id) {
     ${d.id ? '<button class="plain danger" data-act="deleteTemplate">Delete workout day</button>' : ''}</div>`;
 }
 
+/* Search: every word must match somewhere, in any order. "Lever" and "machine" mean the same. */
+const haystack = e => { const c = INFO.get(e.pic), t = [e.name, e.muscle, c?.target, e.equip].join(' ').toLowerCase(); return t + (/lever/.test(t) ? ' machine' : e.equip === 'Machine' ? ' lever' : ''); };
+/* Matches in the name itself come first. */
+const search = (list, q) => { const w = q.toLowerCase().split(/[\s-]+/), named = e => w.every(x => e.name.toLowerCase().includes(x)), hit = list.filter(e => matches(e, q)); return q ? [...hit.filter(named), ...hit.filter(e => !named(e))] : hit; };
+const matches = (e, q) => { const h = haystack(e); return q.toLowerCase().split(/[\s-]+/).every(w => h.includes(w)); };
+/* Exercises you use come first, then the rest. */
+function mine() {
+  const ids = new Set(S.templates.flatMap(t => t.exerciseIds));
+  S.sessions.forEach(s => s.entries.forEach(e => ids.add(e.exerciseId)));
+  return ids;
+}
+function grouped(list, row, q) {
+  const own = mine(), a = list.filter(e => own.has(e.id)), b = list.filter(e => !own.has(e.id));
+  const ul = l => `<ul class="list long">${l.map(row).join('')}</ul>`;
+  return !q && a.length && b.length ? `<h2 class="sub">Yours</h2>${ul(a)}<h2 class="sub">All others</h2>${ul(b)}` : ul(list);
+}
+const muscleChips = (cur, act) => ['', ...MUSCLES].map(m => `<button class="chip" data-act="${act}" data-m="${m}" aria-pressed="${cur === m}">${m || 'All'}</button>`).join('');
+const about = e => `<span class="grow"><b>${esc(e.name)}</b><span class="quiet small">${esc(INFO.get(e.pic)?.target || e.muscle)}, ${esc(e.equip.toLowerCase())}</span></span>`;
+
 /* Exercise picker panel, shared by the day editor and the session */
 function pickExercises(exclude) {
   return new Promise(ok => {
-    const chosen = [];
+    const chosen = [], all = library().filter(e => !exclude.includes(e.id)); let q = '', m = '';
     openSheet(`<h2>Add exercises</h2><input type="search" data-in="pickSearch" placeholder="Search" aria-label="Search exercises" autocomplete="off">
-      <ul class="list" style="margin-top:8px">${library().filter(e => !exclude.includes(e.id)).map(e => `<li data-q="${esc((e.name + ' ' + e.muscle).toLowerCase())}"><button class="item" data-act="pickToggle" data-id="${esc(e.id)}" aria-pressed="false">${exPic(e)}<span class="grow"><b>${esc(e.name)}</b><span class="quiet small">${esc(e.muscle)}</span></span><span class="box">${ui('check', 18)}</span></button></li>`).join('')}</ul>
-      <p class="empty" id="pickNone" hidden>No match. You can create new exercises in the Exercises tab.</p>
+      <div class="scroller">${muscleChips('', 'pickMuscle')}</div><div id="picklist"></div>
       <div class="pickfoot"><button class="btn main wide" data-act="pickDone">Add selected</button></div>`, r => ok(r === true ? chosen : []));
-    $('#pickNone').hidden = !!$('li', sheet);
+    const draw = () => {
+      const hits = search(all.filter(e => !m || e.muscle === m), q);
+      $('#picklist').innerHTML = hits.length ? grouped(hits, e => `<li><button class="item" data-act="pickToggle" data-id="${esc(e.id)}" aria-pressed="${chosen.includes(e.id)}">${exPic(e, 'list')}${about(e)}<span class="box">${ui('check', 18)}</span></button></li>`, q)
+        : '<p class="empty">No match. You can create new exercises in the Exercises tab.</p>';
+    };
+    I.pickSearch = v => { q = v.trim(); draw(); };
+    A.pickMuscle = (d, el) => { m = d.m; el.parentNode.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c === el)); draw(); };
     A.pickToggle = (d, el) => {
       const i = chosen.indexOf(d.id); i < 0 ? chosen.push(d.id) : chosen.splice(i, 1);
       el.setAttribute('aria-pressed', i < 0);
       $('[data-act=pickDone]', sheet).textContent = chosen.length ? `Add ${plural(chosen.length, 'exercise')}` : 'Add selected';
     };
+    draw();
   });
 }
 
 /* Session */
-const setText = s => s.kg ? `${showKg(s.kg)}\u00a0×\u00a0${s.reps}` : plural(s.reps, 'rep');
+const setText = (s, mode = 'reps') => mode === 'cardio' ? (s.km ? `${s.km}\u00a0km, ` : '') + count(mode, s.reps) : mode === 'time' ? count(mode, s.reps) : s.kg ? `${showKg(s.kg)}\u00a0×\u00a0${s.reps}` : plural(s.reps, 'rep');
 function entryHtml(ses, i) {
-  const en = ses.entries[i], ex = exercise(en.exerciseId), last = lastTime(en.exerciseId, ses), pr = records(ses, en), nm = esc(ex?.name || 'Deleted exercise');
-  return `<section class="entry" data-entry="${i}" data-pr="${[...pr]}"><div class="ehead">${exPic(ex)}<div class="grow"><h3>${nm}</h3>
-      <p class="quiet small">${last ? `Last time, ${showDate(last.date, { day: 'numeric', month: 'short' })}: ${last.sets.map(setText).join(', ')}` : 'First time doing this one'}</p></div>
+  const en = ses.entries[i], ex = exercise(en.exerciseId), last = lastTime(en.exerciseId, ses), pr = records(ses, en), nm = esc(ex?.name || 'Deleted exercise'), mode = ex?.mode || 'reps';
+  const heads = { reps: [unit(), 'reps'], time: ['', 'seconds'], cardio: ['km', 'minutes'] }[mode];
+  return `<section class="entry" data-entry="${i}" data-pr="${[...pr]}"><div class="ehead">${ex ? `<button data-act="peek" data-id="${esc(ex.id)}" aria-label="Show ${nm}">${exPic(ex, 'list')}</button>` : exPic(ex)}<div class="grow"><h3>${nm}</h3>
+      <p class="quiet small">${last ? `Last time, ${showDate(last.date, { day: 'numeric', month: 'short' })}: ${last.sets.map(s => setText(s, mode)).join(', ')}` : 'First time doing this one'}</p></div>
       <button class="sq" data-act="removeEntry" data-i="${i}" aria-label="Remove ${nm} from this workout">${ui('close', 20)}</button></div>
-    ${en.sets.length ? `<div class="cols" aria-hidden="true"><span></span><span>${unit()}</span><span>reps</span><span></span><span>done</span></div>` : ''}
+    ${en.sets.length ? `<div class="cols" aria-hidden="true"><span></span><span>${heads[0]}</span><span>${heads[1]}</span><span></span><span>done</span></div>` : ''}
     ${en.sets.map((s, j) => { const at = `data-i="${i}" data-j="${j}"`, open = V.open === i + '.' + j; return `<div class="set ${s.done ? 'done' : ''}"><span class="n">${j + 1}</span>
-      <input inputmode="decimal" autocomplete="off" data-in="setKg" ${at} value="${s.kg === null ? '' : showKg(s.kg)}" placeholder="0" aria-label="${nm}, set ${j + 1}, weight in ${unit()}">
-      <input inputmode="numeric" autocomplete="off" data-in="setReps" ${at} value="${s.reps ?? ''}" placeholder="0" aria-label="${nm}, set ${j + 1}, reps">
+      ${mode === 'time' ? '<span></span>' : mode === 'cardio' ? `<input inputmode="decimal" autocomplete="off" data-in="setKm" ${at} value="${s.km ?? ''}" placeholder="0" aria-label="${nm}, set ${j + 1}, distance in km">` : `<input inputmode="decimal" autocomplete="off" data-in="setKg" ${at} value="${s.kg === null ? '' : showKg(s.kg)}" placeholder="0" aria-label="${nm}, set ${j + 1}, weight in ${unit()}">`}
+      <input inputmode="numeric" autocomplete="off" data-in="setReps" ${at} value="${s.reps ?? ''}" placeholder="0" aria-label="${nm}, set ${j + 1}, ${heads[1]}">
       <button class="sq ${s.note ? 'has' : ''}" data-act="toggleNote" ${at} aria-expanded="${open}" aria-label="Note or remove, set ${j + 1}">${ui('note')}</button>
       <button class="tick" data-act="tick" ${at} aria-pressed="${s.done}" aria-label="Set ${j + 1} done">${ui('check', 26)}</button></div>
       ${pr.has(j) ? `<p class="under pr">${ui('medal', 20)}Personal record</p>` : ''}
@@ -701,7 +1282,7 @@ function sessionScreen() {
 }
 function newEntry(exId, ses) {
   const last = lastTime(exId, ses);
-  return { exerciseId: exId, sets: (last ? last.sets : [{ kg: null, reps: null }]).map(s => ({ kg: s.kg, reps: s.reps, note: '', done: false })) };
+  return { exerciseId: exId, sets: (last ? last.sets : [{ kg: null, reps: null }]).map(s => ({ kg: s.kg, ...(s.km ? { km: s.km } : {}), reps: s.reps, note: '', done: false })) };
 }
 
 /* Calendar */
@@ -722,31 +1303,51 @@ function calendarScreen() {
 /* Exercises */
 function exercisesScreen() {
   view.innerHTML = `<div class="top"><h1>Exercises</h1><button class="btn" data-act="go" data-to="exercise/new">${ui('plus')}New</button></div>
-    <input type="search" data-in="exSearch" value="${esc(V.search)}" placeholder="Search" aria-label="Search exercises" autocomplete="off">
-    <div class="scroller"><button class="chip" data-act="muscle" data-m="" aria-pressed="${!V.muscle}">All</button>${MUSCLES.map(m => `<button class="chip" data-act="muscle" data-m="${m}" aria-pressed="${V.muscle === m}">${m}</button>`).join('')}</div>
+    <input type="search" data-in="exSearch" value="${esc(V.search)}" placeholder="Search ${library().length} exercises" aria-label="Search exercises" autocomplete="off">
+    <div class="scroller">${muscleChips(V.muscle, 'muscle')}</div>
+    <select data-ch="equip" aria-label="Equipment"><option value="">All equipment</option>${EQUIPMENT.map(e => `<option ${e === V.equip ? 'selected' : ''}>${e}</option>`).join('')}</select>
+    ${artFailed ? '<p class="hint" style="margin-top:12px">The drawings could not be loaded. Connect to the internet and reopen the app. If you host it yourself, check that pictures.json is next to index.html.</p>' : ''}
     <div id="exlist"></div>`;
   exerciseList();
 }
 function exerciseList() {
-  const q = V.search.trim().toLowerCase();
-  const hits = library().filter(e => (!V.muscle || e.muscle === V.muscle) && (e.name + ' ' + e.muscle).toLowerCase().includes(q));
-  $('#exlist').innerHTML = hits.length ? `<ul class="list">${hits.map(e => `<li><button class="item" data-act="go" data-to="exercise/${esc(e.id)}">${exPic(e)}<span class="grow"><b>${esc(e.name)}</b><span class="quiet small">${esc(e.muscle)}</span></span>${ui('right', 18)}</button></li>`).join('')}</ul>`
-    : '<p class="empty" style="margin-top:12px">No exercises match. Change the search or filter, or tap New to add one.</p>';
+  const hits = search(library().filter(e => (!V.muscle || e.muscle === V.muscle) && (!V.equip || e.equip === V.equip)), V.search.trim());
+  $('#exlist').innerHTML = hits.length ? `<p class="quiet small" style="margin-top:12px">${plural(hits.length, 'exercise')}</p>` + grouped(hits, e => `<li><button class="item" data-act="go" data-to="ex/${esc(e.id)}">${exPic(e, 'list')}${about(e)}${ui('right', 18)}</button></li>`, V.search.trim())
+    : '<p class="empty" style="margin-top:12px">No exercises match. Change the search or filters, or tap New to add one.</p>';
+}
+const worked = e => { const c = INFO.get(e.pic); return `${esc(c?.target || e.muscle)}${c?.also.length ? `<span class="quiet">, also ${esc(c.also.join(', ').toLowerCase())}</span>` : ''}`; };
+function exercisePage(id) {
+  const e = exercise(id); if (!e) return go('exercises');
+  const past = finished().map(s => ({ s, sets: s.entries.filter(x => x.exerciseId === id).flatMap(doneSets) })).filter(x => x.sets.length).reverse();
+  const sets = past.flatMap(x => x.sets), heavy = sets.filter(s => s.kg > 0), { kind, pts } = exerciseSeries(id, V.metric);
+  const top = heavy.reduce((a, s) => !a || s.kg > a.kg || (s.kg === a.kg && s.reps > a.reps) ? s : a, null);
+  view.innerHTML = `<div class="top">${backBtn('exercises', 'Exercises')}${e.archived ? '' : `<button class="btn" data-act="go" data-to="exercise/${esc(id)}">Edit</button>`}</div>
+    ${bigPic(e)}
+    <h1 style="margin-top:18px">${esc(e.name)}</h1><p style="margin-top:6px">${worked(e)}</p><p class="quiet">${esc(e.equip)}</p>
+    ${e.archived ? '<p class="hint" style="margin-top:12px">You deleted this exercise. Its history stays here.</p>' : `<button class="btn wide" style="margin-top:16px" data-act="addToDay" data-id="${esc(id)}">${ui('plus')}Add to a workout day</button>`}
+    ${sets.length ? `<section class="section"><h2>Your bests</h2><div class="facts">${heavy.length ? `<div><b>${showKg(top.kg)} ${unit()}</b><span>heaviest, for ${plural(top.reps, 'rep')}</span></div><div><b>${showKg(Math.max(...heavy.map(s => e1rm(s.kg, s.reps))), 1)} ${unit()}</b><span>estimated 1RM</span></div>`
+        : `<div><b>${count(e.mode, Math.max(...sets.map(s => s.reps)))}</b><span>best set</span></div>`}<div><b>${plural(past.length, 'workout')}</b><span>${plural(sets.length, 'set')} in total</span></div><div><b>${showDate(past[0].s.date, { day: 'numeric', month: 'short' })}</b><span>last done</span></div></div></section>
+      <section class="section"><h2>Progress</h2>${kind === 'reps' ? '' : seg('metric', V.metric, [['e1rm', 'Estimated 1RM'], ['top', 'Top weight']])}<div id="c5"></div></section>
+      <section class="section"><h2>History</h2><ul class="list">${past.slice(0, 10).map(x => `<li><button class="item" data-act="go" data-to="session/${esc(x.s.id)}">${plate(x.s.colour)}<span class="grow"><b>${showDate(x.s.date)}</b><span class="quiet small">${x.sets.map(s => setText(s, e.mode)).join(', ')}</span></span>${ui('right', 18)}</button></li>`).join('')}</ul></section>`
+      : '<p class="empty section">You have not logged this exercise yet. Your best sets, progress and history will appear here.</p>'}`;
+  if (sets.length) strengthChart($('#c5'), e, kind, pts);
 }
 function exerciseForm(id) {
   if (!draft) {
     const e = exercise(id);
     if ((!e || e.archived) && id !== 'new') return go('exercises');
-    draft = e ? { ...e } : { id: null, name: '', muscle: V.muscle || 'Chest', icon: 'dumbbell', photo: null, archived: false };
+    draft = e ? { ...e } : { id: null, name: '', muscle: V.muscle || 'Chest', equip: V.equip || 'Machine', mode: 'reps', pic: null, icon: 'dumbbell', photo: null, archived: false };
   }
   const d = draft;
-  view.innerHTML = `<div class="top">${backBtn('exercises', 'Exercises')}</div><h1>${d.id ? 'Edit exercise' : 'New exercise'}</h1>
+  view.innerHTML = `<div class="top">${backBtn(d.id ? 'ex/' + d.id : 'exercises', d.id ? 'Back' : 'Exercises')}</div><h1>${d.id ? 'Edit exercise' : 'New exercise'}</h1>
     <div class="stack" style="margin-top:18px;gap:20px">
     <div class="row" style="gap:16px">${exPic(d, 'big')}<div class="stack"><span class="btn filebtn">${d.photo ? 'Change photo' : 'Use a photo'}<input type="file" accept="image/*" data-ch="photo" aria-label="${d.photo ? 'Change photo' : 'Use a photo'}"></span>
       ${d.photo ? '<button class="plain danger" data-act="photoOff">Remove photo</button>' : ''}</div></div>
     <label class="field">Name<input data-in="draftName" value="${esc(d.name)}" maxlength="60" placeholder="Incline chest press" autocomplete="off"></label>
     <label class="field">Muscle group<select data-ch="draftMuscle">${MUSCLES.map(m => `<option ${m === d.muscle ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
-    <div><p class="quiet small" style="margin-bottom:6px">Icon${d.photo ? ' (used if you remove the photo)' : ''}</p><div class="icons">${Object.entries(ICONS).map(([k, [t]]) => `<button data-act="draftIcon" data-k="${k}" aria-label="${t}" title="${t}" aria-pressed="${k === d.icon}">${gymIcon(k)}</button>`).join('')}</div></div>
+    <label class="field">Equipment<select data-ch="draftEquip">${EQUIPMENT.map(m => `<option ${m === d.equip ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
+    <label class="field">Log sets as<select data-ch="draftMode">${Object.entries(MODES).map(([k, t]) => `<option value="${k}" ${k === d.mode ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    ${d.pic ? '' : `<div><p class="quiet small" style="margin-bottom:6px">Icon${d.photo ? ' (used if you remove the photo)' : ''}</p><div class="icons">${Object.entries(ICONS).map(([k, [t]]) => `<button data-act="draftIcon" data-k="${k}" aria-label="${t}" title="${t}" aria-pressed="${k === d.icon}">${gymIcon(k)}</button>`).join('')}</div></div>`}
     <button class="btn main wide" data-act="saveExercise">Save exercise</button>
     ${d.id ? '<button class="plain danger" data-act="deleteExercise">Delete exercise</button>' : ''}</div>`;
 }
@@ -764,6 +1365,18 @@ async function shrinkPhoto(file) {
 }
 
 /* Evolution */
+const seg = (name, cur, list) => `<div class="seg">${list.map(([k, t]) => `<button data-act="${name}" data-k="${k}" aria-pressed="${k === cur}">${t}</button>`).join('')}</div>`;
+function strengthChart(host, ex, kind, pts) {
+  chart(host, {
+    kind: 'line', valueName: kind === 'reps' ? { reps: 'Most reps', time: 'Longest set', cardio: 'Longest set' }[ex.mode] : { e1rm: 'Estimated 1RM', top: 'Top weight' }[kind], whole: kind === 'reps',
+    points: pts.map(p => ({ ...p, label: showDate(p.date) })), fmt: v => kind === 'reps' ? count(ex.mode, v) : `${trim(v, 1)} ${unit()}`, empty: 'Not trained in this period. Choose a longer one above.',
+  });
+}
+const BALANCE = ['Chest', 'Back', 'Shoulders', 'Biceps', 'Triceps', 'Quads', 'Hamstrings', 'Glutes', 'Calves', 'Core'];
+function balance(from) {
+  const n = muscleSets(from), rows = MUSCLES.filter(m => BALANCE.includes(m) || n.get(m)).map(m => [m, n.get(m) || 0]), max = Math.max(1, ...rows.map(r => r[1]));
+  return `<div class="bars">${rows.map(([m, v]) => `<span>${m}</span><div><i style="width:calc((100% - 44px) * ${v / max})"></i>${v}</div>`).join('')}</div>`;
+}
 function evolutionScreen() {
   const done = finished();
   if (!done.length) {
@@ -775,21 +1388,17 @@ function evolutionScreen() {
   const back = new Date(); V.range === '3m' ? back.setDate(back.getDate() - 91) : back.setFullYear(back.getFullYear() - 1);
   const from = V.range === 'all' ? done[0].date : ymd(back);
   const { kind, pts } = exerciseSeries(V.evoEx, V.metric);
-  const seg = (name, cur, list) => `<div class="seg">${list.map(([k, t]) => `<button data-act="${name}" data-k="${k}" aria-pressed="${k === cur}">${t}</button>`).join('')}</div>`;
   view.innerHTML = `<div class="top"><h1>Evolution</h1></div>
     ${seg('range', V.range, [['3m', '3 months'], ['1y', '1 year'], ['all', 'All']])}
     <section class="section"><h2>Strength</h2><select data-ch="evoEx" aria-label="Exercise">${opts.map(e => `<option value="${esc(e.id)}" ${e.id === V.evoEx ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select>
-      <div style="margin-top:10px">${kind === 'reps' ? '<p class="quiet small">Most reps in one set. This exercise has no logged weight.</p>' : seg('metric', V.metric, [['e1rm', 'Estimated 1RM'], ['top', 'Top weight']])}</div>
+      <div style="margin-top:10px">${kind === 'reps' ? `<p class="quiet small">${{ reps: 'Most reps in one set. This exercise has no logged weight.', time: 'Longest set', cardio: 'Longest set' }[modeOf(V.evoEx)]}</p>` : seg('metric', V.metric, [['e1rm', 'Estimated 1RM'], ['top', 'Top weight']])}</div>
       <div id="c1"></div>${kind === 'e1rm' ? '<p class="quiet small">Estimated from weight and reps. It gets less reliable above about 12 reps.</p>' : ''}</section>
+    <section class="section"><h2>Muscle balance</h2><p class="quiet small">Finished sets by main muscle in this period</p>${balance(from)}</section>
     <section class="section"><h2>Weekly volume</h2><p class="quiet small">Weight × reps, added up over all finished sets</p><div id="c2"></div></section>
     <section class="section"><h2>Workouts per week</h2><div id="c3"></div></section>`;
   const weeks = weekly(from), now = weekStart(today());
   const wl = w => w.date === now ? 'this week so far' : 'week of ' + showDate(w.date);
-  chart($('#c1'), {
-    kind: 'line', valueName: { e1rm: 'Estimated 1RM', top: 'Top weight', reps: 'Most reps' }[kind], whole: kind === 'reps',
-    points: pts.filter(p => p.date >= from).map(p => ({ ...p, label: showDate(p.date) })),
-    fmt: v => kind === 'reps' ? plural(v, 'rep') : `${trim(v, 1)} ${unit()}`, empty: 'Not trained in this period. Choose a longer one above.',
-  });
+  strengthChart($('#c1'), exercise(V.evoEx) || { mode: 'reps' }, kind, pts.filter(p => p.date >= from));
   chart($('#c2'), { kind: 'bar', valueName: 'Volume', points: weeks.map(w => ({ date: w.date, y: fromKg(w.volume), label: wl(w) })), fmt: v => `${Math.round(v).toLocaleString('en-GB')} ${unit()}` });
   chart($('#c3'), { kind: 'bar', whole: true, valueName: 'Workouts', points: weeks.map(w => ({ date: w.date, y: w.count, label: wl(w) })), fmt: v => plural(v, 'workout') });
 }
@@ -808,7 +1417,8 @@ function profileScreen() {
       <button class="btn wide" style="margin-top:10px" data-act="goalEdit">${ui('plus')}Add goal</button></section>
     <section class="section"><h2>Weight unit</h2><div class="seg">${['kg', 'lb'].map(u => `<button data-act="unit" data-u="${u}" aria-pressed="${unit() === u}">${u}</button>`).join('')}</div></section>
     <section class="section"><h2>Backup</h2><p class="quiet" style="margin-bottom:12px">Your data exists only on this device. ${m.lastBackup ? 'Last export: ' + showDate(m.lastBackup) + '.' : 'You have not exported it yet.'}</p>
-      <div class="stack"><button class="btn wide" data-act="exportData">Export all data</button><span class="btn wide filebtn">Import a backup<input type="file" accept=".json,application/json" data-ch="importData" aria-label="Import a backup"></span></div></section>`;
+      <div class="stack"><button class="btn wide" data-act="exportData">Export all data</button><span class="btn wide filebtn">Import a backup<input type="file" accept=".json,application/json" data-ch="importData" aria-label="Import a backup"></span></div></section>
+    <section class="section credit"><h2>Drawings</h2><p class="quiet small">302 of the exercise drawings come from <a href="https://github.com/bryllim/workout-guide" target="_blank" rel="noopener">Workout Guide</a> by Bryl Lim, partly based on <a href="https://github.com/everkinetic/data" target="_blank" rel="noopener">Everkinetic</a>, simplified and cropped. The others were made for PumpTrack. All are licensed under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</p></section>`;
   chart($('#c4'), { kind: 'line', valueName: 'Body weight', points: bw.map(b => ({ date: b.date, y: fromKg(b.kg), label: showDate(b.date) })), fmt: v => `${trim(v, 1)} ${unit()}`, empty: 'Add your weight to start the chart.' });
 }
 
@@ -847,13 +1457,13 @@ const A = {
   },
   tick: d => {
     const s = curSession().entries[d.i].sets[d.j];
-    if (!s.done && !s.reps) { toast('Enter the reps first.'); return $(`[data-in=setReps][data-i="${d.i}"][data-j="${d.j}"]`).focus(); }
+    if (!s.done && !s.reps) { toast({ reps: 'Enter the reps first.', time: 'Enter the seconds first.', cardio: 'Enter the minutes first.' }[modeOf(curSession().entries[d.i].exerciseId)]); return $(`[data-in=setReps][data-i="${d.i}"][data-j="${d.j}"]`).focus(); }
     s.done = !s.done; saveSession(); redrawEntry(d.i);
     $(`[data-act=tick][data-i="${d.i}"][data-j="${d.j}"]`).focus({ preventScroll: true });
   },
   addSet: d => {
     const a = curSession().entries[d.i].sets, l = a.at(-1);
-    a.push({ kg: l?.kg ?? null, reps: l?.reps ?? null, note: '', done: false }); saveSession(); redrawEntry(d.i);
+    a.push({ kg: l?.kg ?? null, ...(l?.km ? { km: l.km } : {}), reps: l?.reps ?? null, note: '', done: false }); saveSession(); redrawEntry(d.i);
   },
   toggleNote: d => {
     const k = d.i + '.' + d.j, prev = V.open;
@@ -906,7 +1516,7 @@ const A = {
     /* Re-creating a deleted exercise picks its history back up. */
     const revive = same && !draft.id, e = { ...draft, id: draft.id || (revive ? same.id : uid()) };
     S.exercises = S.exercises.filter(x => x.id !== e.id).concat(e);
-    await put('exercises', e); toast(revive ? 'Exercise saved, with its earlier history.' : 'Exercise saved.'); go('exercises');
+    await put('exercises', e); toast(revive ? 'Exercise saved, with its earlier history.' : 'Exercise saved.'); go('ex/' + e.id);
   },
   deleteExercise: async () => {
     const id = draft.id, used = S.sessions.some(s => s.entries.some(e => e.exerciseId === id)), days = S.templates.filter(t => t.exerciseIds.includes(id));
@@ -917,6 +1527,13 @@ const A = {
     go('exercises');
   },
 
+  pause: (d, el) => { el.textContent = el.parentNode.classList.toggle('play') ? 'Pause' : 'Play'; },
+  peek: d => { const e = exercise(d.id); openSheet(`${bigPic(e)}<h2 style="margin-top:16px">${esc(e.name)}</h2><p>${worked(e)}</p><p class="quiet">${esc(e.equip)}</p><div class="stack"><button class="btn wide" data-act="sheetNo">Close</button></div>`); },
+  addToDay: d => {
+    if (!S.templates.length) return ask({ title: 'No workout days yet', text: 'Create one in the Train tab first, for example Push, Pull or Legs.', no: 'Close' });
+    openSheet(`<h2>Add to which day?</h2><ul class="list">${S.templates.map(t => { const has = t.exerciseIds.includes(d.id); return `<li><button class="item" data-act="addToDayPick" data-id="${esc(d.id)}" data-t="${esc(t.id)}" ${has ? 'disabled' : ''}>${plate(t.colour)}<span class="grow"><b>${esc(t.name)}</b><span class="quiet small">${has ? 'Already in this day' : plural(t.exerciseIds.length, 'exercise')}</span></span></button></li>`; }).join('')}</ul><div class="stack"><button class="btn wide" data-act="sheetNo">Cancel</button></div>`);
+  },
+  addToDayPick: async d => { const t = S.templates.find(x => x.id === d.t); t.exerciseIds.push(d.id); closeSheet(); await put('templates', t); toast(`Added to ${t.name}.`); },
   range: d => { V.range = d.k; render(); },
   metric: d => { V.metric = d.k; render(); },
 
@@ -967,12 +1584,8 @@ const editSet = (d, change) => {
 const I = {
   draftName: v => { draft.name = v; },
   exSearch: v => { V.search = v; exerciseList(); },
-  pickSearch: v => {
-    const q = v.trim().toLowerCase(); let any = false;
-    sheet.querySelectorAll('li').forEach(li => { li.hidden = !li.dataset.q.includes(q); any ||= !li.hidden; });
-    $('#pickNone').hidden = any;
-  },
   setKg: (v, d) => editSet(d, s => { const n = parseNum(v); s.kg = n === null ? null : toKg(n); }),
+  setKm: (v, d) => editSet(d, s => { const n = parseNum(v); if (n) s.km = n; else delete s.km; }),
   setReps: (v, d, el) => {
     if (editSet(d, s => { const n = parseNum(v); s.reps = n === null ? null : Math.floor(n); })) {
       const row = el.closest('.set'); row.classList.remove('done'); $('.tick', row).setAttribute('aria-pressed', false);
@@ -984,6 +1597,9 @@ const I = {
 /* ---------- Actions: pickers and finished edits ---------- */
 const C = {
   draftMuscle: v => { draft.muscle = v; },
+  draftEquip: v => { draft.equip = v; },
+  draftMode: v => { draft.mode = v; },
+  equip: v => { V.equip = v; exerciseList(); },
   evoEx: v => { V.evoEx = v; render(); },
   sessionDate: (v, d, el) => {
     const s = curSession();
@@ -1024,10 +1640,10 @@ document.addEventListener('change', e => {
 document.addEventListener('focusin', e => { if (e.target.closest?.('.set') && e.target.matches('input')) e.target.select(); });
 addEventListener('hashchange', onRoute);
 let lastWidth = innerWidth;
-addEventListener('resize', () => { if (innerWidth !== lastWidth) { lastWidth = innerWidth; if (route[0] === 'evolution') render(); } });
+addEventListener('resize', () => { if (innerWidth !== lastWidth) { lastWidth = innerWidth; if (['evolution', 'ex', 'profile'].includes(route[0]) && !view.contains(document.activeElement)) render(); } });
 
 /* ---------- Start ---------- */
-load().then(onRoute).catch(err => {
+load().then(onRoute).then(loadPictures).catch(err => {
   console.error(err);
   view.innerHTML = '<h1>Storage is not available</h1><p class="empty">PumpTrack keeps your workouts in this browser. Leave private browsing, or allow website data in Settings, then open the app again.</p>';
 });
