@@ -180,16 +180,30 @@ dialog .anim { background: var(--press); }
 .ehead { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; }
 .set, .cols { display: grid; grid-template-columns: 22px 1fr 1fr 44px 52px; gap: 8px; align-items: center; }
 .cols { color: var(--dust); font-size: 14px; margin-bottom: 4px; }
-.cols span { padding-left: 2px; }
+.cols { align-items: end; line-height: 1.25; }
+.cols > span { padding-left: 2px; }
+.per { font-size: 13px; white-space: nowrap; }
 .set { padding: 4px 0; }
 .set .n { font: 700 20px var(--display); color: var(--dust); }
 .set input { font: 700 23px var(--display); height: 50px; text-align: center; padding: 0 4px; font-variant-numeric: tabular-nums; }
 .set.done input { background: transparent; }
 .tick { width: 52px; height: 50px; border-radius: 8px; border: 2px solid var(--dust); color: #626977; display: grid; place-items: center; }
 .tick[aria-pressed=true] { background: var(--chalk); border-color: var(--chalk); color: var(--ink); }
+/* Drop set: the main line keeps the number and the tick, its parts sit below and to the side */
+.dropname { grid-column: span 2; font-weight: 600; padding-left: 2px; }
+.set.part { grid-template-columns: 1fr 1fr 44px 52px; margin-left: 18px; padding-left: 20px; border-left: 2px solid var(--line); }
+.clip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adddrop { margin-left: 18px; padding-left: 20px; border-left: 2px solid var(--line); display: flex; align-items: center; gap: 6px; color: var(--dust); }
 .under { margin: 0 0 6px 30px; font-size: 15px; overflow-wrap: anywhere; }
 .pr { display: inline-flex; align-items: center; gap: 6px; color: var(--gold); font-weight: 600; }
-.noteedit { display: flex; gap: 8px; margin: 2px 0 8px 30px; }
+.setopts { display: grid; gap: 8px; margin: 2px 0 10px 30px; }
+.setopts .btn { flex: 1; padding: 0 12px; }
+#rest { position: fixed; inset: auto 0 0; z-index: 6; background: var(--raised); border-top: 1px solid var(--line); padding: 8px 16px calc(var(--bottom) + 8px); }
+#rest > div { display: flex; align-items: center; gap: 8px; max-width: 588px; margin: 0 auto; }
+#rest b { flex: 1; font: 700 25px var(--display); font-variant-numeric: tabular-nums; }
+#rest .btn { background: var(--press); padding: 0 14px; }
+#rest i { position: absolute; left: 0; top: -1px; height: 3px; background: var(--chalk); }
+.resting #view { padding-bottom: calc(var(--bottom) + 100px); }
 .sq.has { color: var(--chalk); }
 
 /* Calendar */
@@ -226,12 +240,21 @@ th { color: var(--dust); font-size: 14px; }
 /* Panels and messages */
 dialog { border: 0; padding: 22px 16px calc(var(--bottom) + 18px); margin: auto auto 0; width: 100%; max-width: 620px; max-height: 86vh; max-height: 86dvh; background: var(--raised); color: var(--chalk); border-radius: 18px 18px 0 0; overflow-y: auto; overscroll-behavior: contain; }
 dialog:focus { outline: 0; }
+/* The keyboard covers the page without resizing it. --kt and --kh are the top and height of the part still visible (see fitSheet). */
+dialog.kb { --bottom: 0px; bottom: max(0px, calc(100% - var(--kt) - var(--kh))); max-height: calc(var(--kh) - 10px); }
+/* The exercise picker keeps one height, however few results there are. Only its list scrolls. */
+dialog.picker[open] { display: flex; flex-direction: column; height: 92vh; height: 92dvh; max-height: none; padding-bottom: 0; overflow: hidden; }
+dialog.picker.kb[open] { height: calc(var(--kh) - 10px); padding-top: 14px; }
+dialog.picker.kb h2 { display: none; }
+dialog.picker > * { flex: none; }
+dialog.picker #picklist { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -16px; padding: 0 16px; }
 dialog[open] { animation: rise .2s ease-out; }
 dialog::backdrop { background: #000a; }
 dialog h2 { margin-bottom: 8px; }
 dialog .stack { margin-top: 18px; }
 dialog .btn:not(.main), dialog .pic, dialog input { background: var(--press); }
-dialog .pickfoot { position: sticky; bottom: calc(-1 * var(--bottom) - 18px); background: var(--raised); padding: 12px 0 calc(var(--bottom) + 18px); margin-bottom: calc(-1 * var(--bottom) - 18px); }
+dialog select { background-color: var(--press); }
+dialog .pickfoot { padding: 12px 0 calc(var(--bottom) + 12px); }
 @keyframes rise { from { transform: translateY(40px); opacity: 0; } }
 #toast { position: fixed; left: 16px; right: 16px; bottom: calc(var(--bottom) + var(--tabs) + 14px); max-width: 420px; margin: 0 auto; background: var(--chalk); color: var(--ink); padding: 13px 16px; border-radius: 10px; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity .15s; z-index: 9; }
 #toast.on { opacity: 1; }
@@ -242,6 +265,7 @@ dialog .pickfoot { position: sticky; bottom: calc(-1 * var(--bottom) - 18px); ba
 <main id="view"></main>
 <nav id="tabs" aria-label="Main"><div></div></nav>
 <dialog id="sheet" tabindex="-1"></dialog>
+<div id="rest" role="group" aria-label="Rest timer" hidden><i></i><div><b></b><button class="btn" data-act="restAdd" data-s="-15" aria-label="15 seconds less">−15</button><button class="btn" data-act="restAdd" data-s="15" aria-label="15 seconds more">+15</button><button class="btn" data-act="restStop">Skip</button></div></div>
 <div id="toast" role="status"></div>
 
 <script>
@@ -278,7 +302,24 @@ const parseNum = t => {
 /* ---------- Training maths ---------- */
 const e1rm = (kg, reps) => reps === 1 ? kg : kg * (1 + reps / 30);
 const doneSets = entry => entry.sets.filter(s => s.done && s.reps > 0);
-const sessionVolume = ses => ses.entries.reduce((t, e) => t + doneSets(e).reduce((a, s) => a + (s.kg || 0) * s.reps, 0), 0);
+/* A drop set is one set with extra parts in `drops`. Every other set is its own single part. */
+const parts = set => [set, ...(set.drops || [])];
+/* Body weight on a date: the latest weigh-in up to then, or else the first one after it. */
+function bodyKg(date) {
+  let was = null, next = null;
+  for (const b of S.bodyweight) if (b.date <= date) { if (!was || b.date > was.date) was = b; } else if (!next || b.date < next.date) next = b;
+  return (was || next)?.kg || 0;
+}
+/* The weight really moved in one rep. Two dumbbells of 30 kg count like a bar of 60 kg. */
+function movedKg(load, kg, date) {
+  if (load === 'body') return bodyKg(date) + (kg || 0);
+  if (load === 'assist') return Math.max(0, bodyKg(date) - (kg || 0));
+  return (kg || 0) * LOADS[load].times;
+}
+const sessionVolume = ses => ses.entries.reduce((t, e) => {
+  const ex = exercise(e.exerciseId), load = loadOf(ex);
+  return (ex?.mode || 'reps') !== 'reps' ? t : t + doneSets(e).flatMap(parts).reduce((a, p) => a + movedKg(load, p.kg, ses.date) * (p.reps || 0), 0);
+}, 0);
 const sessionSets = ses => ses.entries.reduce((t, e) => t + doneSets(e).length, 0);
 const order = ses => ses.date + '|' + String(ses.started || 0).padStart(15, '0');
 const finished = () => S.sessions.filter(s => s.status === 'done').sort((a, b) => order(a) < order(b) ? -1 : 1);
@@ -293,16 +334,23 @@ function lastTime(exId, ses) {
 }
 /* Returns the indexes of sets that beat every earlier one. The first session is only a baseline. */
 function records(ses, entry) {
-  const past = before(ses).flatMap(s => s.entries).filter(e => e.exerciseId === entry.exerciseId).flatMap(doneSets);
-  let weight = Math.max(0, ...past.filter(s => s.kg > 0).map(s => e1rm(s.kg, s.reps)));
-  let reps = Math.max(0, ...past.filter(s => !s.kg).map(s => s.reps));
-  const out = new Set();
-  entry.sets.forEach((s, i) => {
-    if (!s.done || !s.reps || modeOf(entry.exerciseId) === 'cardio') return;
-    if (s.kg > 0) {
-      const v = e1rm(s.kg, s.reps);
-      if (weight && v > weight + 1e-6) { out.add(i); weight = v; }
-    } else if (reps && s.reps > reps) { out.add(i); reps = s.reps; }
+  const past = before(ses).flatMap(s => s.entries).filter(e => e.exerciseId === entry.exerciseId).flatMap(doneSets).flatMap(parts);
+  const out = new Set(), ex = exercise(entry.exerciseId), each = work => entry.sets.forEach((s, i) => { if (s.done && s.reps) parts(s).forEach(p => { if (p.reps && work(p)) out.add(i); }); });
+  if (ex?.mode === 'cardio') return out;
+  if (loadOf(ex) === 'assist') {
+    /* With help from a machine, only more reps count, and not when they needed more help than your best set. */
+    let best = past.reduce((b, p) => !b || p.reps > b.reps || (p.reps === b.reps && (p.kg || 0) < (b.kg || 0)) ? p : b, null);
+    each(p => { if (!best || p.reps <= best.reps || (p.kg || 0) > (best.kg || 0)) return false; best = p; return true; });
+    return out;
+  }
+  let weight = Math.max(0, ...past.filter(p => p.kg > 0).map(p => e1rm(p.kg, p.reps)));
+  let reps = Math.max(0, ...past.filter(p => !p.kg).map(p => p.reps));
+  each(p => {
+    if (p.kg > 0) {
+      const v = e1rm(p.kg, p.reps);
+      if (weight && v > weight + 1e-6) { weight = v; return true; }
+    } else if (reps && p.reps > reps) { reps = p.reps; return true; }
+    return false;
   });
   return out;
 }
@@ -310,8 +358,8 @@ function records(ses, entry) {
 function exerciseSeries(exId, metric) {
   const days = new Map();
   for (const s of finished()) for (const e of s.entries) if (e.exerciseId === exId)
-    days.set(s.date, (days.get(s.date) || []).concat(doneSets(e)));
-  const weighted = [...days.values()].flat().some(s => s.kg > 0);
+    days.set(s.date, (days.get(s.date) || []).concat(doneSets(e).flatMap(parts)));
+  const weighted = loadOf(exercise(exId)) !== 'assist' && [...days.values()].flat().some(s => s.kg > 0);
   const kind = weighted ? metric : 'reps';
   const pts = [];
   for (const [date, sets] of days) {
@@ -393,7 +441,7 @@ const UI = {
   exercises: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01', evolution: 'M4 19h16M5 15l5-5 4 3 6-8',
   profile: 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4.500 3.500-7 8-7s8 2.500 8 7',
   plus: 'M12 5v14M5 12h14', check: 'M5 12.500l5 5L19.500 7', close: 'M6 6l12 12M18 6L6 18', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7',
-  up: 'M12 19V5M6 11l6-6 6 6', down: 'M12 5v14M6 13l6 6 6-6', note: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3',
+  up: 'M12 19V5M6 11l6-6 6 6', down: 'M12 5v14M6 13l6 6 6-6', more: 'M5 11.500a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1zM12 11.500a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1zM19 11.500a.5.5 0 1 0 0 1 .5.5 0 0 0 0-1z',
   pause: 'M9 6v12M15 6v12', play: 'M8 5l11 7-11 7z', medal: 'M8 3l4 6 4-6M12 21a6 6 0 1 0 0-12 6 6 0 0 0 0 12z',
 };
 const ui = (k, size = 22) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${UI[k]}"/></svg>`;
@@ -407,6 +455,29 @@ const EQUIPMENT = ['Machine', 'Smith machine', 'Cable', 'Barbell', 'Dumbbell', '
 /* How sets are logged. `reps` holds the reps, the seconds or the minutes. */
 const MODES = { reps: 'Weight and reps', time: 'Time', cardio: 'Distance and time' };
 const modeOf = id => exercise(id)?.mode || 'reps';
+/* What the logged weight stands for: the choice in the exercise form, the label above the weight field, how often it counts in volume. */
+const LOADS = {
+  total: { text: 'Total weight', label: '', times: 1 },
+  pair: { text: 'Each of two dumbbells (counts twice)', label: 'per dumbbell', times: 2 },
+  single: { text: 'One dumbbell, held in both hands', label: 'one dumbbell', times: 1 },
+  hand: { text: 'Each hand (counts twice)', label: 'per hand', times: 2 },
+  leg: { text: 'Each leg (counts twice)', label: 'per leg', times: 2 },
+  body: { text: 'Added to your full body weight', label: 'bodyweight', times: 1 },
+  part: { text: 'Added to part of your body weight', label: 'bodyweight', times: 1 },
+  assist: { text: 'Help from the machine', label: 'assistance', times: 1 },
+};
+/* Built-in exercises that differ from what their equipment suggests */
+const LOAD_OF = new Map(Object.entries({
+  single: 'dumbbell-glute-bridge dumbbell-hip-thrust dumbbell-overhead-tricep-extension dumbbell-pullover dumbbell-sumo-squat goblet-squat heel-elevated-goblet-squat single-dumbbell-skullcrusher weighted-russian-twist',
+  hand: 'bayesian-cable-curl cable-external-rotation cable-fly cable-high-curl cable-internal-rotation cable-lateral-raise cable-rear-delt-fly cable-shoulder-press cable-side-bend cable-triceps-kickback concentration-curl dumbbell-preacher-curl dumbbell-side-bend high-cable-crossover incline-cable-fly kettlebell-snatch landmine-press lever-iso-lateral-chest-press lever-iso-lateral-row lever-one-arm-preacher-curl low-cable-crossover meadows-row one-arm-dumbbell-row single-arm-cable-row single-arm-dumbbell-tricep-extension single-arm-lat-pulldown single-arm-triceps-pushdown tricep-kickback wrist-extension',
+  leg: 'cable-kickback cable-standing-hip-abduction cable-standing-hip-adduction cable-standing-leg-curl lever-kneeling-leg-curl lever-standing-hip-flexion lever-standing-leg-curl machine-glute-kickback single-leg-leg-extension single-leg-leg-press',
+  body: 'chest-dip chin-up commando-pull-up dip handstand-push-up l-sit-pull-up negative-pull-up neutral-grip-pull-up pull-up scapular-pull-up towel-pull-up wall-handstand-push-up weighted-chin-up weighted-dip weighted-pull-up',
+  part: 'captains-chair-knee-raise ghd-sit-up glute-ham-raise stability-ball-hamstring-curl',
+  assist: 'assisted-chin-up assisted-dip assisted-pull-up',
+}).flatMap(([load, pics]) => pics.split(' ').map(p => [p, load])));
+/* Your own choice comes first, then the list above, then the equipment. */
+const loadOf = ex => !ex ? 'total' : ex.load || (INFO.get(ex.pic)?.equip === ex.equip && LOAD_OF.get(ex.pic)) || { Dumbbell: 'pair', Bodyweight: 'part' }[ex.equip] || 'total';
+const loadLabel = ex => (ex?.mode || 'reps') === 'reps' ? LOADS[loadOf(ex)].label : '';
 const count = (mode, v) => mode === 'time' ? `${v} s` : mode === 'cardio' ? `${v} min` : plural(v, 'rep');
 
 /* Built-in exercises: picture | name | group | main muscle | other muscles | equipment | logged as */
@@ -983,6 +1054,7 @@ function readBackup(text) {
     id: id(e?.id, 'exercise'), name: text_(e.name) || bad('an exercise has no name'),
     muscle: MUSCLES.includes(e.muscle) ? e.muscle : 'Other', icon: Object.hasOwn(ICONS, e.icon) ? e.icon : 'plate',
     pic: INFO.has(e.pic) ? e.pic : null, equip: EQUIPMENT.includes(e.equip) ? e.equip : 'Other', mode: Object.hasOwn(MODES, e.mode) ? e.mode : 'reps',
+    ...(Object.hasOwn(LOADS, e.load) ? { load: e.load } : {}), ...(e.rest === 0 || RESTS.includes(e.rest) ? { rest: e.rest } : {}),
     photo: typeof e.photo === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(e.photo) ? e.photo : null, archived: e.archived === true,
   }));
   const known = new Set(exercises.map(e => e.id));
@@ -999,7 +1071,7 @@ function readBackup(text) {
       templateId: text_(s.templateId, 80) || null, name: text_(s.name) || 'Workout', colour: col(s.colour), status,
       entries: list(s.entries, 'workout exercise').map(e => ({
         exerciseId: known.has(e?.exerciseId) ? e.exerciseId : bad('a workout uses an unknown exercise'),
-        sets: list(e.sets, 'set').map(x => ({ kg: amount(x?.kg), ...(x?.km ? { km: amount(x.km) } : {}), reps: amount(x?.reps), note: text_(x?.note, 500), done: x?.done === true })),
+        sets: list(e.sets, 'set').map(x => ({ kg: amount(x?.kg), ...(x?.km ? { km: amount(x.km) } : {}), reps: amount(x?.reps), ...(Array.isArray(x?.drops) && x.drops.length ? { drops: x.drops.map(p => ({ kg: amount(p?.kg), reps: amount(p?.reps) })) } : {}), note: text_(x?.note, 500), done: x?.done === true })),
       })),
     };
   });
@@ -1007,6 +1079,7 @@ function readBackup(text) {
   const m = raw.meta && typeof raw.meta === 'object' ? raw.meta : bad('the profile is missing');
   const meta = {
     key: 'app', name: text_(m.name), catalogue: Number.isInteger(m.catalogue) ? m.catalogue : 0, unit: m.unit === 'lb' ? 'lb' : 'kg', lastBackup: isDate(m.lastBackup) ? m.lastBackup : null,
+    rest: { on: m.rest?.on === true, secs: RESTS.includes(m.rest?.secs) ? m.rest.secs : 120 },
     goals: list(m.goals, 'goal').map(g => ({ id: id(g?.id, 'goal'), text: text_(g.text) || bad('a goal has no text'), target: text_(g.target), done: g.done === true })),
   };
   upgrade({ exercises, meta });
@@ -1017,8 +1090,9 @@ function readBackup(text) {
 /* ---------- Panels and messages ---------- */
 const sheet = $('#sheet');
 let sheetDone = null;
-function openSheet(html, onClose) {
+function openSheet(html, onClose, cls = '') {
   if (sheet.open) closeSheet();
+  sheet.className = cls; fitSheet();
   sheet.innerHTML = html; sheetDone = onClose || null; sheet.showModal(); sheet.focus(); sheet.scrollTop = 0;
 }
 function closeSheet(result) {
@@ -1027,6 +1101,14 @@ function closeSheet(result) {
   sheet.innerHTML = '';
   if (cb) cb(result);
 }
+/* Keeps panels above the on-screen keyboard. Small differences are browser bars, and a zoomed page is left alone. */
+const vv = window.visualViewport;
+function fitSheet() {
+  const kb = !!vv && Math.abs(vv.scale - 1) < .05 && document.documentElement.clientHeight - vv.height > 120;
+  sheet.classList.toggle('kb', kb);
+  if (kb) { sheet.style.setProperty('--kt', vv.offsetTop + 'px'); sheet.style.setProperty('--kh', vv.height + 'px'); }
+}
+['resize', 'scroll'].forEach(n => vv?.addEventListener(n, fitSheet));
 sheet.addEventListener('cancel', e => { e.preventDefault(); closeSheet(); });
 sheet.addEventListener('click', e => { if (e.target === sheet) closeSheet(); });
 /* An empty `yes` shows a message with only a close button. */
@@ -1039,6 +1121,44 @@ function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('on');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 3200);
 }
+
+/* ---------- Rest timer (off until you turn it on in Profile) ---------- */
+const RESTS = [30, 45, 60, 90, 120, 150, 180, 240, 300];
+const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+const restSet = () => ({ on: false, secs: 120, ...S.meta.rest });
+let rest = null, restTick, sound = null, awake = null;
+function startRest(secs) {
+  stopRest();
+  if (!secs) return;
+  rest = { end: Date.now() + secs * 1000, total: secs, over: false };
+  /* iOS only allows sound that was prepared during a tap. */
+  try { sound ||= new (window.AudioContext || window.webkitAudioContext)(); sound.resume().catch(() => {}); } catch { sound = null; }
+  stayAwake(); restTick = setInterval(drawRest, 250); drawRest();
+}
+function stopRest() { clearInterval(restTick); rest = null; awake?.release().catch(() => {}); awake = null; drawRest(); }
+async function stayAwake() {
+  try { const lock = await navigator.wakeLock.request('screen'); if (rest && !awake) awake = lock; else lock.release(); } catch { /* Not supported: the screen may lock while you rest. */ }
+}
+function beep() {
+  navigator.vibrate?.(300);
+  if (sound?.state !== 'running') return;
+  [0, .25, .5].forEach(t => {
+    const o = sound.createOscillator(), g = sound.createGain(), at = sound.currentTime + t;
+    o.frequency.value = 880; g.gain.setValueAtTime(.3, at); g.gain.exponentialRampToValueAtTime(.001, at + .2);
+    o.connect(g).connect(sound.destination); o.start(at); o.stop(at + .2);
+  });
+}
+function drawRest() {
+  const left = rest ? Math.ceil((rest.end - Date.now()) / 1000) : 0;
+  if (rest && left <= -8) return stopRest();
+  if (rest && left <= 0 && !rest.over) { rest.over = true; if (left > -3) beep(); }
+  const box = $('#rest'), show = !!rest && route[0] === 'session', text = left > 0 ? `Rest ${clock(left)}` : 'Rest is over';
+  box.hidden = !show; document.body.classList.toggle('resting', show);
+  if (!show) return;
+  if ($('b', box).textContent !== text) $('b', box).textContent = text;
+  $('i', box).style.width = Math.max(0, Math.min(100, left / rest.total * 100)) + '%';
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && rest) { awake = null; stayAwake(); drawRest(); } });
 
 /* ---------- Charts ---------- */
 function ticks(lo, hi, zero) {
@@ -1144,7 +1264,7 @@ function onRoute() {
   route = known.includes(parts[0]) ? parts : ['train'];
   draft = null; V.open = null;
   if (sheet.open) closeSheet();
-  render(); scrollTo(0, route[0] === 'exercises' && ['ex', 'exercise'].includes(from) ? V.scroll.exercises || 0 : 0);
+  render(); drawRest(); scrollTo(0, route[0] === 'exercises' && ['ex', 'exercise'].includes(from) ? V.scroll.exercises || 0 : 0);
 }
 
 /* Train */
@@ -1178,7 +1298,7 @@ function weekPanel() {
 }
 function newsPanel() {
   const rec = recentRecords(3), s = finished().at(-1);
-  return `${rec.length ? `<section class="section"><h2>Latest records</h2><ul class="list">${rec.map(r => { const e = exercise(r.id); return `<li><button class="item" data-act="go" data-to="ex/${esc(r.id)}">${exPic(e)}<span class="grow"><b>${esc(e?.name)}</b><span class="quiet small">${setText(r.set, e?.mode)}${r.set.kg ? ' ' + unit() : ''}, ${showDate(r.date, { day: 'numeric', month: 'short' })}</span></span><span class="pr">${ui('medal', 22)}</span></button></li>`; }).join('')}</ul></section>` : ''}
+  return `${rec.length ? `<section class="section"><h2>Latest records</h2><ul class="list">${rec.map(r => { const e = exercise(r.id); return `<li><button class="item" data-act="go" data-to="ex/${esc(r.id)}">${exPic(e)}<span class="grow"><b>${esc(e?.name)}</b><span class="quiet small">${setText(r.set, e)}${r.set.kg ? ' ' + unit() : ''}, ${showDate(r.date, { day: 'numeric', month: 'short' })}</span></span><span class="pr">${ui('medal', 22)}</span></button></li>`; }).join('')}</ul></section>` : ''}
     <section class="section"><h2>Last workout</h2><ul class="list">${sessionRow(s)}</ul></section>`;
 }
 
@@ -1224,49 +1344,82 @@ function grouped(list, row, q) {
 const muscleChips = (cur, act) => ['', ...MUSCLES].map(m => `<button class="chip" data-act="${act}" data-m="${m}" aria-pressed="${cur === m}">${m || 'All'}</button>`).join('');
 const about = e => `<span class="grow"><b>${esc(e.name)}</b><span class="quiet small">${esc(INFO.get(e.pic)?.target || e.muscle)}, ${esc(e.equip.toLowerCase())}</span></span>`;
 
+const named = name => S.exercises.find(e => e.name.toLowerCase() === name.trim().toLowerCase());
+const newName = q => (q[0].toUpperCase() + q.slice(1)).slice(0, 60).trim();
+
 /* Exercise picker panel, shared by the day editor and the session */
 function pickExercises(exclude) {
   return new Promise(ok => {
     const chosen = [], all = library().filter(e => !exclude.includes(e.id)); let q = '', m = '';
     openSheet(`<h2>Add exercises</h2><input type="search" data-in="pickSearch" placeholder="Search" aria-label="Search exercises" autocomplete="off">
       <div class="scroller">${muscleChips('', 'pickMuscle')}</div><div id="picklist"></div>
-      <div class="pickfoot"><button class="btn main wide" data-act="pickDone">Add selected</button></div>`, r => ok(r === true ? chosen : []));
+      <div class="pickfoot"><button class="btn main wide" data-act="pickDone">Add selected</button></div>`, r => ok(r === true ? chosen : []), 'picker');
+    const label = () => { $('[data-act=pickDone]', sheet).textContent = chosen.length ? `Add ${plural(chosen.length, 'exercise')}` : 'Add selected'; };
+    const none = () => {
+      if (!q) return '<p class="empty">Nothing left to add here.</p>';
+      const same = named(q);
+      if (same && !same.archived) return `<p class="empty">${exclude.includes(same.id) ? `${esc(same.name)} is already added.` : `${esc(same.name)} is in another muscle group. Tap All to see it.`}</p>`;
+      const pick = (id, name, list, cur) => `<select id="${id}" aria-label="${name}">${list.map(x => `<option ${x === cur ? 'selected' : ''}>${x}</option>`).join('')}</select>`;
+      return `<p class="empty">No exercise matches. Create it?</p><div class="row" style="margin:4px 0 10px">${pick('newMuscle', 'Muscle group', MUSCLES, m || 'Chest')}${pick('newEquip', 'Equipment', EQUIPMENT, 'Machine')}</div>
+        <button class="btn wide" data-act="pickCreate">${ui('plus')}<span class="clip">Create “${esc(newName(q))}”</span></button>`;
+    };
     const draw = () => {
       const hits = search(all.filter(e => !m || e.muscle === m), q);
       $('#picklist').innerHTML = hits.length ? grouped(hits, e => `<li><button class="item" data-act="pickToggle" data-id="${esc(e.id)}" aria-pressed="${chosen.includes(e.id)}">${exPic(e, 'list')}${about(e)}<span class="box">${ui('check', 18)}</span></button></li>`, q)
-        : '<p class="empty">No match. You can create new exercises in the Exercises tab.</p>';
+        : none();
+      $('#picklist').scrollTop = 0;
     };
     I.pickSearch = v => { q = v.trim(); draw(); };
     A.pickMuscle = (d, el) => { m = d.m; el.parentNode.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c === el)); draw(); };
     A.pickToggle = (d, el) => {
       const i = chosen.indexOf(d.id); i < 0 ? chosen.push(d.id) : chosen.splice(i, 1);
       el.setAttribute('aria-pressed', i < 0);
-      $('[data-act=pickDone]', sheet).textContent = chosen.length ? `Add ${plural(chosen.length, 'exercise')}` : 'Add selected';
+      label();
+    };
+    A.pickCreate = async () => {
+      const old = named(q), equip = $('#newEquip').value;
+      /* Creating a deleted exercise again brings it back with its history. */
+      const e = old ? { ...old, archived: false } : { id: uid(), name: newName(q), muscle: $('#newMuscle').value, equip, mode: equip === 'Cardio' ? 'cardio' : 'reps', pic: null, icon: 'dumbbell', photo: null, archived: false };
+      S.exercises = S.exercises.filter(x => x.id !== e.id).concat(e); all.push(e); chosen.push(e.id); m = '';
+      sheet.querySelectorAll('.scroller .chip').forEach(c => c.setAttribute('aria-pressed', !c.dataset.m));
+      draw(); label(); await put('exercises', e);
     };
     draw();
   });
 }
 
 /* Session */
-const setText = (s, mode = 'reps') => mode === 'cardio' ? (s.km ? `${s.km}\u00a0km, ` : '') + count(mode, s.reps) : mode === 'time' ? count(mode, s.reps) : s.kg ? `${showKg(s.kg)}\u00a0×\u00a0${s.reps}` : plural(s.reps, 'rep');
+const setText = (s, ex) => {
+  const mode = ex?.mode || 'reps', minus = loadOf(ex) === 'assist' ? '−' : '';
+  if (mode === 'cardio') return (s.km ? `${s.km}\u00a0km, ` : '') + count(mode, s.reps);
+  return mode === 'time' ? count(mode, s.reps) : parts(s).map(p => p.kg ? `${minus}${showKg(p.kg)}\u00a0×\u00a0${p.reps}` : plural(p.reps, 'rep')).join(' → ');
+};
 function entryHtml(ses, i) {
-  const en = ses.entries[i], ex = exercise(en.exerciseId), last = lastTime(en.exerciseId, ses), pr = records(ses, en), nm = esc(ex?.name || 'Deleted exercise'), mode = ex?.mode || 'reps';
+  const en = ses.entries[i], ex = exercise(en.exerciseId), last = lastTime(en.exerciseId, ses), pr = records(ses, en), nm = esc(ex?.name || 'Deleted exercise'), mode = ex?.mode || 'reps', per = loadLabel(ex);
   const heads = { reps: [unit(), 'reps'], time: ['', 'seconds'], cardio: ['km', 'minutes'] }[mode];
   return `<section class="entry" data-entry="${i}" data-pr="${[...pr]}"><div class="ehead">${ex ? `<button data-act="peek" data-id="${esc(ex.id)}" aria-label="Show ${nm}">${exPic(ex, 'list')}</button>` : exPic(ex)}<div class="grow"><h3>${nm}</h3>
-      <p class="quiet small">${last ? `Last time, ${showDate(last.date, { day: 'numeric', month: 'short' })}: ${last.sets.map(s => setText(s, mode)).join(', ')}` : 'First time doing this one'}</p></div>
+      <p class="quiet small">${last ? `Last time, ${showDate(last.date, { day: 'numeric', month: 'short' })}: ${last.sets.map(s => setText(s, ex)).join(', ')}` : 'First time doing this one'}</p></div>
       <button class="sq" data-act="removeEntry" data-i="${i}" aria-label="Remove ${nm} from this workout">${ui('close', 20)}</button></div>
-    ${en.sets.length ? `<div class="cols" aria-hidden="true"><span></span><span>${heads[0]}</span><span>${heads[1]}</span><span></span><span>done</span></div>` : ''}
-    ${en.sets.map((s, j) => { const at = `data-i="${i}" data-j="${j}"`, open = V.open === i + '.' + j; return `<div class="set ${s.done ? 'done' : ''}"><span class="n">${j + 1}</span>
-      ${mode === 'time' ? '<span></span>' : mode === 'cardio' ? `<input inputmode="decimal" autocomplete="off" data-in="setKm" ${at} value="${s.km ?? ''}" placeholder="0" aria-label="${nm}, set ${j + 1}, distance in km">` : `<input inputmode="decimal" autocomplete="off" data-in="setKg" ${at} value="${s.kg === null ? '' : showKg(s.kg)}" placeholder="0" aria-label="${nm}, set ${j + 1}, weight in ${unit()}">`}
-      <input inputmode="numeric" autocomplete="off" data-in="setReps" ${at} value="${s.reps ?? ''}" placeholder="0" aria-label="${nm}, set ${j + 1}, ${heads[1]}">
-      <button class="sq ${s.note ? 'has' : ''}" data-act="toggleNote" ${at} aria-expanded="${open}" aria-label="Note or remove, set ${j + 1}">${ui('note')}</button>
+    ${en.sets.length ? `<div class="cols" aria-hidden="true"><span></span><span>${heads[0]}${per ? `<br><span class="per">(${per})</span>` : ''}</span><span>${heads[1]}</span><span></span><span>done</span></div>` : ''}
+    ${en.sets.map((s, j) => {
+      const at = `data-i="${i}" data-j="${j}"`, open = V.open === i + '.' + j, done = s.done ? 'done' : '', drop = mode === 'reps' && s.drops?.length;
+      const says = k => `${nm}, set ${j + 1}${drop ? `, part ${k + 1}` : ''}`;
+      const kg = (p, k) => `<input inputmode="decimal" autocomplete="off" data-in="setKg" ${at} data-k="${k}" value="${p.kg === null ? '' : showKg(p.kg)}" placeholder="0" aria-label="${says(k)}, weight in ${unit()}${per ? `, ${per}` : ''}">`;
+      const reps = (p, k) => `<input inputmode="numeric" autocomplete="off" data-in="setReps" ${at} data-k="${k}" value="${p.reps ?? ''}" placeholder="0" aria-label="${says(k)}, ${heads[1]}">`;
+      return `<div class="set ${done}"><span class="n">${j + 1}</span>
+      ${drop ? '<span class="dropname">Drop set</span>' : `${mode === 'time' ? '<span></span>' : mode === 'cardio' ? `<input inputmode="decimal" autocomplete="off" data-in="setKm" ${at} value="${s.km ?? ''}" placeholder="0" aria-label="${says(0)}, distance in km">` : kg(s, 0)}
+      ${reps(s, 0)}`}
+      <button class="sq ${s.note ? 'has' : ''}" data-act="toggleNote" ${at} aria-expanded="${open}" aria-label="Options for set ${j + 1}">${ui('more')}</button>
       <button class="tick" data-act="tick" ${at} aria-pressed="${s.done}" aria-label="Set ${j + 1} done">${ui('check', 26)}</button></div>
+      ${open ? `<div class="setopts"><input data-in="setNote" ${at} value="${esc(s.note)}" maxlength="500" placeholder="Note" aria-label="Note for set ${j + 1}"><div class="row">${mode === 'reps' && !drop ? `<button class="btn" data-act="makeDrop" ${at}>Make drop set</button>` : ''}<button class="btn danger" data-act="removeSet" ${at}>Remove set</button></div></div>` : ''}
+      ${drop ? parts(s).map((p, k) => `<div class="set part ${done}">${kg(p, k)}${reps(p, k)}<button class="sq" data-act="dropRemove" ${at} data-k="${k}" aria-label="Remove part ${k + 1} of set ${j + 1}">${ui('close', 18)}</button></div>`).join('') + `<button class="adddrop" data-act="makeDrop" ${at}>${ui('plus', 18)}Add drop</button>` : ''}
       ${pr.has(j) ? `<p class="under pr">${ui('medal', 20)}Personal record</p>` : ''}
-      ${open ? `<div class="noteedit"><input data-in="setNote" ${at} value="${esc(s.note)}" maxlength="500" placeholder="Note" aria-label="Note for set ${j + 1}"><button class="btn danger" data-act="removeSet" ${at}>Remove</button></div>` : s.note ? `<p class="under quiet">${esc(s.note)}</p>` : ''}`; }).join('')}
+      ${!open && s.note ? `<p class="under quiet">${esc(s.note)}</p>` : ''}`; }).join('')}
     <button class="btn wide" style="margin-top:8px" data-act="addSet" data-i="${i}">${ui('plus')}Add set</button></section>`;
 }
 const curSession = () => S.sessions.find(s => s.id === route[1]);
 const saveSession = () => put('sessions', curSession());
+const field = (name, d, k) => $(`[data-in=${name}][data-i="${d.i}"][data-j="${d.j}"][data-k="${k}"]`);
 function redrawEntry(i) { $(`[data-entry="${i}"]`, view).outerHTML = entryHtml(curSession(), i); }
 function sessionScreen() {
   const s = curSession();
@@ -1282,7 +1435,7 @@ function sessionScreen() {
 }
 function newEntry(exId, ses) {
   const last = lastTime(exId, ses);
-  return { exerciseId: exId, sets: (last ? last.sets : [{ kg: null, reps: null }]).map(s => ({ kg: s.kg, ...(s.km ? { km: s.km } : {}), reps: s.reps, note: '', done: false })) };
+  return { exerciseId: exId, sets: (last ? last.sets : [{ kg: null, reps: null }]).map(s => ({ kg: s.kg, ...(s.km ? { km: s.km } : {}), reps: s.reps, ...(s.drops?.length ? { drops: s.drops.map(p => ({ kg: p.kg, reps: p.reps })) } : {}), note: '', done: false })) };
 }
 
 /* Calendar */
@@ -1313,22 +1466,22 @@ function exercisesScreen() {
 function exerciseList() {
   const hits = search(library().filter(e => (!V.muscle || e.muscle === V.muscle) && (!V.equip || e.equip === V.equip)), V.search.trim());
   $('#exlist').innerHTML = hits.length ? `<p class="quiet small" style="margin-top:12px">${plural(hits.length, 'exercise')}</p>` + grouped(hits, e => `<li><button class="item" data-act="go" data-to="ex/${esc(e.id)}">${exPic(e, 'list')}${about(e)}${ui('right', 18)}</button></li>`, V.search.trim())
-    : '<p class="empty" style="margin-top:12px">No exercises match. Change the search or filters, or tap New to add one.</p>';
+    : `<p class="empty" style="margin-top:12px">No exercises match. Change the search or filters${V.search.trim() ? '.</p><button class="btn wide" style="margin-top:8px" data-act="createNamed">' + ui('plus') + `<span class="clip">Create “${esc(newName(V.search.trim()))}”</span></button>` : ', or tap New to add one.</p>'}`;
 }
 const worked = e => { const c = INFO.get(e.pic); return `${esc(c?.target || e.muscle)}${c?.also.length ? `<span class="quiet">, also ${esc(c.also.join(', ').toLowerCase())}</span>` : ''}`; };
 function exercisePage(id) {
   const e = exercise(id); if (!e) return go('exercises');
   const past = finished().map(s => ({ s, sets: s.entries.filter(x => x.exerciseId === id).flatMap(doneSets) })).filter(x => x.sets.length).reverse();
-  const sets = past.flatMap(x => x.sets), heavy = sets.filter(s => s.kg > 0), { kind, pts } = exerciseSeries(id, V.metric);
+  const sets = past.flatMap(x => x.sets), all = sets.flatMap(parts), heavy = loadOf(e) === 'assist' ? [] : all.filter(s => s.kg > 0), per = loadLabel(e) && !/body/.test(loadLabel(e)) ? `, ${loadLabel(e)}` : '', { kind, pts } = exerciseSeries(id, V.metric);
   const top = heavy.reduce((a, s) => !a || s.kg > a.kg || (s.kg === a.kg && s.reps > a.reps) ? s : a, null);
   view.innerHTML = `<div class="top">${backBtn('exercises', 'Exercises')}${e.archived ? '' : `<button class="btn" data-act="go" data-to="exercise/${esc(id)}">Edit</button>`}</div>
     ${bigPic(e)}
     <h1 style="margin-top:18px">${esc(e.name)}</h1><p style="margin-top:6px">${worked(e)}</p><p class="quiet">${esc(e.equip)}</p>
     ${e.archived ? '<p class="hint" style="margin-top:12px">You deleted this exercise. Its history stays here.</p>' : `<button class="btn wide" style="margin-top:16px" data-act="addToDay" data-id="${esc(id)}">${ui('plus')}Add to a workout day</button>`}
-    ${sets.length ? `<section class="section"><h2>Your bests</h2><div class="facts">${heavy.length ? `<div><b>${showKg(top.kg)} ${unit()}</b><span>heaviest, for ${plural(top.reps, 'rep')}</span></div><div><b>${showKg(Math.max(...heavy.map(s => e1rm(s.kg, s.reps))), 1)} ${unit()}</b><span>estimated 1RM</span></div>`
-        : `<div><b>${count(e.mode, Math.max(...sets.map(s => s.reps)))}</b><span>best set</span></div>`}<div><b>${plural(past.length, 'workout')}</b><span>${plural(sets.length, 'set')} in total</span></div><div><b>${showDate(past[0].s.date, { day: 'numeric', month: 'short' })}</b><span>last done</span></div></div></section>
+    ${sets.length ? `<section class="section"><h2>Your bests</h2><div class="facts">${heavy.length ? `<div><b>${showKg(top.kg)} ${unit()}</b><span>heaviest${per}, for ${plural(top.reps, 'rep')}</span></div><div><b>${showKg(Math.max(...heavy.map(s => e1rm(s.kg, s.reps))), 1)} ${unit()}</b><span>estimated 1RM${per}</span></div>`
+        : `<div><b>${count(e.mode, Math.max(...all.map(s => s.reps)))}</b><span>best set</span></div>`}<div><b>${plural(past.length, 'workout')}</b><span>${plural(sets.length, 'set')} in total</span></div><div><b>${showDate(past[0].s.date, { day: 'numeric', month: 'short' })}</b><span>last done</span></div></div></section>
       <section class="section"><h2>Progress</h2>${kind === 'reps' ? '' : seg('metric', V.metric, [['e1rm', 'Estimated 1RM'], ['top', 'Top weight']])}<div id="c5"></div></section>
-      <section class="section"><h2>History</h2><ul class="list">${past.slice(0, 10).map(x => `<li><button class="item" data-act="go" data-to="session/${esc(x.s.id)}">${plate(x.s.colour)}<span class="grow"><b>${showDate(x.s.date)}</b><span class="quiet small">${x.sets.map(s => setText(s, e.mode)).join(', ')}</span></span>${ui('right', 18)}</button></li>`).join('')}</ul></section>`
+      <section class="section"><h2>History</h2><ul class="list">${past.slice(0, 10).map(x => `<li><button class="item" data-act="go" data-to="session/${esc(x.s.id)}">${plate(x.s.colour)}<span class="grow"><b>${showDate(x.s.date)}</b><span class="quiet small">${x.sets.map(s => setText(s, e)).join(', ')}</span></span>${ui('right', 18)}</button></li>`).join('')}</ul></section>`
       : '<p class="empty section">You have not logged this exercise yet. Your best sets, progress and history will appear here.</p>'}`;
   if (sets.length) strengthChart($('#c5'), e, kind, pts);
 }
@@ -1336,7 +1489,8 @@ function exerciseForm(id) {
   if (!draft) {
     const e = exercise(id);
     if ((!e || e.archived) && id !== 'new') return go('exercises');
-    draft = e ? { ...e } : { id: null, name: '', muscle: V.muscle || 'Chest', equip: V.equip || 'Machine', mode: 'reps', pic: null, icon: 'dumbbell', photo: null, archived: false };
+    draft = e ? { ...e } : { id: null, name: V.newName || '', muscle: V.muscle || 'Chest', equip: V.equip || 'Machine', mode: 'reps', pic: null, icon: 'dumbbell', photo: null, archived: false };
+    V.newName = '';
   }
   const d = draft;
   view.innerHTML = `<div class="top">${backBtn(d.id ? 'ex/' + d.id : 'exercises', d.id ? 'Back' : 'Exercises')}</div><h1>${d.id ? 'Edit exercise' : 'New exercise'}</h1>
@@ -1347,6 +1501,8 @@ function exerciseForm(id) {
     <label class="field">Muscle group<select data-ch="draftMuscle">${MUSCLES.map(m => `<option ${m === d.muscle ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
     <label class="field">Equipment<select data-ch="draftEquip">${EQUIPMENT.map(m => `<option ${m === d.equip ? 'selected' : ''}>${m}</option>`).join('')}</select></label>
     <label class="field">Log sets as<select data-ch="draftMode">${Object.entries(MODES).map(([k, t]) => `<option value="${k}" ${k === d.mode ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    <label class="field" id="loadField" ${d.mode === 'reps' ? '' : 'hidden'}>The weight you enter is<select data-ch="draftLoad">${Object.entries(LOADS).map(([k, l]) => `<option value="${k}" ${k === loadOf(d) ? 'selected' : ''}>${l.text}</option>`).join('')}</select></label>
+    ${restSet().on ? `<label class="field">Rest after each set<select data-ch="draftRest"><option value="">Same as in Profile (${clock(restSet().secs)})</option>${[0, ...RESTS].map(n => `<option value="${n}" ${n === d.rest ? 'selected' : ''}>${n ? clock(n) : 'No timer'}</option>`).join('')}</select></label>` : ''}
     ${d.pic ? '' : `<div><p class="quiet small" style="margin-bottom:6px">Icon${d.photo ? ' (used if you remove the photo)' : ''}</p><div class="icons">${Object.entries(ICONS).map(([k, [t]]) => `<button data-act="draftIcon" data-k="${k}" aria-label="${t}" title="${t}" aria-pressed="${k === d.icon}">${gymIcon(k)}</button>`).join('')}</div></div>`}
     <button class="btn main wide" data-act="saveExercise">Save exercise</button>
     ${d.id ? '<button class="plain danger" data-act="deleteExercise">Delete exercise</button>' : ''}</div>`;
@@ -1391,10 +1547,10 @@ function evolutionScreen() {
   view.innerHTML = `<div class="top"><h1>Evolution</h1></div>
     ${seg('range', V.range, [['3m', '3 months'], ['1y', '1 year'], ['all', 'All']])}
     <section class="section"><h2>Strength</h2><select data-ch="evoEx" aria-label="Exercise">${opts.map(e => `<option value="${esc(e.id)}" ${e.id === V.evoEx ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select>
-      <div style="margin-top:10px">${kind === 'reps' ? `<p class="quiet small">${{ reps: 'Most reps in one set. This exercise has no logged weight.', time: 'Longest set', cardio: 'Longest set' }[modeOf(V.evoEx)]}</p>` : seg('metric', V.metric, [['e1rm', 'Estimated 1RM'], ['top', 'Top weight']])}</div>
+      <div style="margin-top:10px">${kind === 'reps' ? `<p class="quiet small">${{ reps: loadOf(exercise(V.evoEx)) === 'assist' ? 'Most reps in one set, with help from the machine.' : 'Most reps in one set. This exercise has no logged weight.', time: 'Longest set', cardio: 'Longest set' }[modeOf(V.evoEx)]}</p>` : seg('metric', V.metric, [['e1rm', 'Estimated 1RM'], ['top', 'Top weight']])}</div>
       <div id="c1"></div>${kind === 'e1rm' ? '<p class="quiet small">Estimated from weight and reps. It gets less reliable above about 12 reps.</p>' : ''}</section>
     <section class="section"><h2>Muscle balance</h2><p class="quiet small">Finished sets by main muscle in this period</p>${balance(from)}</section>
-    <section class="section"><h2>Weekly volume</h2><p class="quiet small">Weight × reps, added up over all finished sets</p><div id="c2"></div></section>
+    <section class="section"><h2>Weekly volume</h2><p class="quiet small">Weight × reps, added up over all finished sets. Pairs of dumbbells count twice.</p><div id="c2"></div></section>
     <section class="section"><h2>Workouts per week</h2><div id="c3"></div></section>`;
   const weeks = weekly(from), now = weekStart(today());
   const wl = w => w.date === now ? 'this week so far' : 'week of ' + showDate(w.date);
@@ -1416,6 +1572,9 @@ function profileScreen() {
       ${m.goals.length ? `<ul class="list">${m.goals.map(g => `<li class="row"><button class="sq" role="checkbox" aria-checked="${g.done}" data-act="goalDone" data-id="${esc(g.id)}" aria-label="Reached: ${esc(g.text)}"><span class="box">${ui('check', 18)}</span></button><button class="item grow" data-act="goalEdit" data-id="${esc(g.id)}"><span class="grow"><b>${esc(g.text)}</b>${g.target ? `<span class="quiet small">Target: ${esc(g.target)}</span>` : ''}</span></button></li>`).join('')}</ul>` : '<p class="empty">Write down what you are training for, such as ten pull-ups in a row.</p>'}
       <button class="btn wide" style="margin-top:10px" data-act="goalEdit">${ui('plus')}Add goal</button></section>
     <section class="section"><h2>Weight unit</h2><div class="seg">${['kg', 'lb'].map(u => `<button data-act="unit" data-u="${u}" aria-pressed="${unit() === u}">${u}</button>`).join('')}</div></section>
+    <section class="section"><h2>Rest timer</h2>${seg('restOn', restSet().on ? 'on' : 'off', [['off', 'Off'], ['on', 'On']])}
+      ${restSet().on ? `<label class="field" style="margin-top:12px">Rest time<select data-ch="restSecs">${RESTS.map(n => `<option value="${n}" ${n === restSet().secs ? 'selected' : ''}>${clock(n)}</option>`).join('')}</select></label>
+      <p class="quiet small" style="margin-top:8px">Starts when you tick a set. To use another time for one exercise, open it and tap Edit. It can only beep while PumpTrack is open on the screen.</p>` : ''}</section>
     <section class="section"><h2>Backup</h2><p class="quiet" style="margin-bottom:12px">Your data exists only on this device. ${m.lastBackup ? 'Last export: ' + showDate(m.lastBackup) + '.' : 'You have not exported it yet.'}</p>
       <div class="stack"><button class="btn wide" data-act="exportData">Export all data</button><span class="btn wide filebtn">Import a backup<input type="file" accept=".json,application/json" data-ch="importData" aria-label="Import a backup"></span></div></section>
     <section class="section credit"><h2>Drawings</h2><p class="quiet small">302 of the exercise drawings come from <a href="https://github.com/bryllim/workout-guide" target="_blank" rel="noopener">Workout Guide</a> by Bryl Lim, partly based on <a href="https://github.com/everkinetic/data" target="_blank" rel="noopener">Everkinetic</a>, simplified and cropped. The others were made for PumpTrack. All are licensed under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>.</p></section>`;
@@ -1456,11 +1615,31 @@ const A = {
     S.sessions.push(s); await put('sessions', s); go('session/' + s.id);
   },
   tick: d => {
-    const s = curSession().entries[d.i].sets[d.j];
-    if (!s.done && !s.reps) { toast({ reps: 'Enter the reps first.', time: 'Enter the seconds first.', cardio: 'Enter the minutes first.' }[modeOf(curSession().entries[d.i].exerciseId)]); return $(`[data-in=setReps][data-i="${d.i}"][data-j="${d.j}"]`).focus(); }
+    const ses = curSession(), s = ses.entries[d.i].sets[d.j], ex = exercise(ses.entries[d.i].exerciseId), mode = ex?.mode || 'reps';
+    const gap = (mode === 'reps' ? parts(s) : [s]).findIndex(p => !p.reps);
+    if (!s.done && gap >= 0) { toast(s.drops?.length ? 'Enter the reps for every part of the drop set.' : { reps: 'Enter the reps first.', time: 'Enter the seconds first.', cardio: 'Enter the minutes first.' }[mode]); return field('setReps', d, gap).focus(); }
     s.done = !s.done; saveSession(); redrawEntry(d.i);
     $(`[data-act=tick][data-i="${d.i}"][data-j="${d.j}"]`).focus({ preventScroll: true });
+    if (ses.status === 'active' && restSet().on) s.done ? startRest(ex?.rest ?? restSet().secs) : stopRest();
   },
+  /* Turns a set into a drop set, or adds one more drop. */
+  makeDrop: d => {
+    const s = curSession().entries[d.i].sets[d.j];
+    (s.drops ||= []).push({ kg: null, reps: null }); s.done = false; V.open = null; saveSession(); redrawEntry(d.i);
+    field('setKg', d, s.drops.length).focus();
+  },
+  /* With one part left it is a normal set again. */
+  dropRemove: d => {
+    const s = curSession().entries[d.i].sets[d.j], left = parts(s).map(p => ({ kg: p.kg, reps: p.reps }));
+    left.splice(+d.k, 1); Object.assign(s, left[0]);
+    if (left.length > 1) s.drops = left.slice(1); else delete s.drops;
+    if (!left.every(p => p.reps)) s.done = false;
+    saveSession(); redrawEntry(d.i);
+  },
+  restAdd: d => { if (rest) { rest.end = Math.max(Date.now(), rest.end) + d.s * 1000; rest.total = Math.max(rest.total, (rest.end - Date.now()) / 1000); rest.over = false; drawRest(); } },
+  restStop: () => stopRest(),
+  restOn: d => { S.meta.rest = { ...restSet(), on: d.k === 'on' }; if (d.k !== 'on') stopRest(); saveMeta(); render(); },
+  createNamed: () => { V.newName = newName(V.search.trim()); go('exercise/new'); },
   addSet: d => {
     const a = curSession().entries[d.i].sets, l = a.at(-1);
     a.push({ kg: l?.kg ?? null, ...(l?.km ? { km: l.km } : {}), reps: l?.reps ?? null, note: '', done: false }); saveSession(); redrawEntry(d.i);
@@ -1489,14 +1668,14 @@ const A = {
     s.entries.forEach(e => { e.sets = doneSets(e); });
     s.entries = s.entries.filter(e => e.sets.length); s.status = 'done';
     const prs = s.entries.reduce((t, e) => t + records(s, e).size, 0);
-    await put('sessions', s);
+    stopRest(); await put('sessions', s);
     toast(was === 'active' ? `Workout saved${prs ? ` with ${plural(prs, 'personal record')}` : ''}.` : 'Changes saved.');
     V.month = s.date.slice(0, 7); go('calendar');
   },
   deleteSession: async () => {
     const s = curSession(), act = s.status === 'active';
     if (!await ask({ title: act ? 'Discard this workout?' : 'Delete this workout?', text: `${plural(sessionSets(s), 'finished set')} will be lost. This cannot be undone.`, yes: act ? 'Discard workout' : 'Delete workout', danger: true, no: 'Keep it' })) return;
-    S.sessions = S.sessions.filter(x => x !== s); await drop('sessions', s.id); go(act ? 'train' : 'calendar');
+    stopRest(); S.sessions = S.sessions.filter(x => x !== s); await drop('sessions', s.id); go(act ? 'train' : 'calendar');
   },
 
   month: d => { const x = toDate(V.month + '-01'); x.setMonth(x.getMonth() + +d.d); V.month = ymd(x).slice(0, 7); render(); },
@@ -1577,18 +1756,24 @@ const A = {
 /* ---------- Actions: typing ---------- */
 const editSet = (d, change) => {
   const s = curSession().entries[d.i].sets[d.j], was = s.done;
-  change(s); if (!s.reps) s.done = false;
+  change(+d.k > 0 ? s.drops[d.k - 1] : s);
+  if (!s.reps || s.drops?.some(p => !p.reps)) s.done = false;
   saveSession();
   return was !== s.done;
+};
+/* A number was cleared: show the set as not done without redrawing the field being typed in. */
+const redoneRow = d => {
+  const tick = $(`[data-act=tick][data-i="${d.i}"][data-j="${d.j}"]`); tick.setAttribute('aria-pressed', false); tick.closest('.set').classList.remove('done');
+  view.querySelectorAll(`[data-in=setReps][data-i="${d.i}"][data-j="${d.j}"]`).forEach(f => f.closest('.set').classList.remove('done'));
 };
 const I = {
   draftName: v => { draft.name = v; },
   exSearch: v => { V.search = v; exerciseList(); },
   setKg: (v, d) => editSet(d, s => { const n = parseNum(v); s.kg = n === null ? null : toKg(n); }),
   setKm: (v, d) => editSet(d, s => { const n = parseNum(v); if (n) s.km = n; else delete s.km; }),
-  setReps: (v, d, el) => {
+  setReps: (v, d) => {
     if (editSet(d, s => { const n = parseNum(v); s.reps = n === null ? null : Math.floor(n); })) {
-      const row = el.closest('.set'); row.classList.remove('done'); $('.tick', row).setAttribute('aria-pressed', false);
+      redoneRow(d);
     }
   },
   setNote: (v, d) => editSet(d, s => { s.note = v; }),
@@ -1597,8 +1782,11 @@ const I = {
 /* ---------- Actions: pickers and finished edits ---------- */
 const C = {
   draftMuscle: v => { draft.muscle = v; },
-  draftEquip: v => { draft.equip = v; },
-  draftMode: v => { draft.mode = v; },
+  draftEquip: v => { draft.equip = v; $('[data-ch=draftLoad]').value = loadOf(draft); },
+  draftMode: v => { draft.mode = v; $('#loadField').hidden = v !== 'reps'; },
+  draftLoad: v => { draft.load = v; },
+  draftRest: v => { if (v) draft.rest = +v; else delete draft.rest; },
+  restSecs: v => { S.meta.rest = { ...restSet(), secs: +v }; saveMeta(); },
   equip: v => { V.equip = v; exerciseList(); },
   evoEx: v => { V.evoEx = v; render(); },
   sessionDate: (v, d, el) => {
